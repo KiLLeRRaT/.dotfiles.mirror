@@ -1004,7 +1004,9 @@ exec_always --no-startup-id dunst
 # RESTORE LAYOUTS
 exec --no-startup-id i3-msg 'workspace $ws2; append_layout ~/.config/i3/workspaces/arch-agouwsmacbookpro/ws-2.json'
 exec --no-startup-id i3-msg 'workspace $ws4; append_layout ~/.config/i3/workspaces/arch-agouwsmacbookpro/ws-4.json'
+exec --no-startup-id i3-msg 'workspace $ws7; append_layout ~/.config/i3/workspaces/arch-agouwsmacbookpro/ws-7.json'
 exec --no-startup-id i3-msg 'workspace $ws8; append_layout ~/.config/i3/workspaces/arch-agouwsmacbookpro/ws-8.json'
+exec --no-startup-id i3-msg 'workspace $ws9; append_layout ~/.config/i3/workspaces/arch-agouwsmacbookpro/ws-9.json'
 
 exec --no-startup-id "1password"
 exec --no-startup-id "brave --profile-directory=Default"
