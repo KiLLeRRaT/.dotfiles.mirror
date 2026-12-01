@@ -1,0 +1,54 @@
+#!/bin/sh
+# Unlock the GNOME login keyring at login with a YubiKey HMAC-SHA1 challenge-response.
+# Run once per login from ~/.xsession; safe to re-run.
+#
+# The running daemon is unlocked in place over its control socket (as pam_gnome_keyring does) by
+# keyring-control-unlock. Not `gnome-keyring-daemon --unlock`, which starts a second daemon that
+# exits because one is already running, leaving the real one locked; and not kill-and-replace,
+# because systemd socket activation and D-Bus re-activate a daemon within milliseconds.
+#
+# ykchalresp is retried for ~5s because right after login it can fail with "USB error: No such
+# device" until logind has applied the uaccess ACL to the YubiKey.
+
+LOG=/tmp/keyring-unlock.log
+umask 077
+exec 2>>"$LOG"
+echo "=== $(date) ===" >&2
+set -x
+
+YKCHALRESP=/usr/bin/ykchalresp
+CHALLENGE=gnome-keyring
+MAX_ATTEMPTS=10
+RETRY_DELAY=0.5
+HERE=$(dirname "$(readlink -f "$0")")   # real location, so the symlink in ~/.local/bin works
+
+# Ensure a daemon is running (reuses an existing one) and learn its control socket.
+eval "$(gnome-keyring-daemon --start --components=pkcs11,secrets)"
+export GNOME_KEYRING_CONTROL
+
+set +x                              # keep the response out of the log
+resp=
+attempt=1
+while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
+    try=$("$YKCHALRESP" -2 "$CHALLENGE" 2>/dev/null | tr -d '\r\n')
+    if printf '%s' "$try" | grep -Eq '^[0-9a-f]{40}$'; then
+        resp=$try
+        break
+    fi
+    attempt=$((attempt + 1))
+    [ "$attempt" -le "$MAX_ATTEMPTS" ] && sleep "$RETRY_DELAY"
+done
+unset try
+
+if [ -n "$resp" ]; then
+    printf '%s' "$resp" | "$HERE/keyring-control-unlock"
+    rc=$?
+    echo "keyring-unlock: helper exit status $rc (0 unlocked, 1 wrong password, 2 error; response on attempt $attempt)" >&2
+else
+    echo "keyring-unlock: no valid YubiKey response after $MAX_ATTEMPTS attempts; leaving keyring locked" >&2
+fi
+resp=
+unset resp
+set -x
+
+dbus-update-activation-environment --systemd GNOME_KEYRING_CONTROL

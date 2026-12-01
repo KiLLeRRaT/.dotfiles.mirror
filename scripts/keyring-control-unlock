@@ -1,0 +1,58 @@
+#!/usr/bin/python3
+"""Unlock the login keyring of the running gnome-keyring daemon; password on stdin.
+
+Mirrors the unlock operation of pam_gnome_keyring over the daemon's control socket
+($GNOME_KEYRING_CONTROL, else $XDG_RUNTIME_DIR/keyring). `gnome-keyring-daemon --unlock` cannot
+be used because it starts a second daemon instead of contacting the running one.
+
+Exit status: 0 unlocked, 1 wrong password, 2 anything else.
+"""
+import os
+import socket
+import struct
+import sys
+
+OP_UNLOCK = 1
+RESULTS = {0: "unlocked", 1: "wrong password", 2: "daemon reported failure", 3: "no daemon"}
+
+
+def fail(code, msg):
+    print("keyring-control-unlock: " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def recv_exact(sock, n):
+    data = b""
+    while len(data) < n:
+        chunk = sock.recv(n - len(data))
+        if not chunk:
+            fail(2, "connection closed early")
+        data += chunk
+    return data
+
+
+password = sys.stdin.buffer.read().rstrip(b"\r\n")
+control_dir = os.environ.get("GNOME_KEYRING_CONTROL") or os.path.join(
+    os.environ.get("XDG_RUNTIME_DIR", ""), "keyring")
+path = os.path.join(control_dir, "control")
+
+try:
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(10)
+        sock.connect(path)
+        peer_uid = struct.unpack("3i", sock.getsockopt(
+            socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))[1]
+        if peer_uid != os.getuid():
+            fail(2, "socket peer is not running as this user")
+        # credentials byte, then: total length, op, password length, password
+        sock.sendall(b"\0" + struct.pack(">III", 12 + len(password), OP_UNLOCK, len(password))
+                     + password)
+        length, result = struct.unpack(">II", recv_exact(sock, 8))
+except OSError as e:
+    fail(2, "%s: %s" % (path, e))
+
+if length != 8:
+    fail(2, "unexpected response length %d" % length)
+if result == 0:
+    sys.exit(0)
+fail(1 if result == 1 else 2, RESULTS.get(result, "unknown result %d" % result))
