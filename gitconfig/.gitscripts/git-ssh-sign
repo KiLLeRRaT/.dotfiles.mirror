@@ -1,10 +1,15 @@
 #!/bin/sh
 # git gpg.ssh.program wrapper.
-# - SSH'd in with a forwarded agent (see ~/.ssh/rc): sign with ssh-keygen through the forwarded
-#   agent, so 1Password + YubiKey prompt on the machine you're sitting at.
-# - Otherwise: 1Password's op-ssh-sign, as before.
+# - SSH'd in with a live forwarded agent (see ~/.ssh/rc): sign with ssh-keygen through it, so
+#   1Password + YubiKey prompt on the machine you're sitting at. Live = socket exists and
+#   `ssh-add -l` doesn't exit 2 (2 = can't connect).
+# - Otherwise: 1Password's op-ssh-sign. This also covers a clean logout and a dead socket left
+#   behind by a reboot.
 fwd="$HOME/.ssh/agent-forwarded.sock"
 if [ -S "$fwd" ]; then
-	SSH_AUTH_SOCK="$fwd" exec ssh-keygen "$@"
+	SSH_AUTH_SOCK="$fwd" ssh-add -l >/dev/null 2>&1
+	if [ $? -ne 2 ]; then
+		SSH_AUTH_SOCK="$fwd" exec ssh-keygen "$@"
+	fi
 fi
 exec /opt/1Password/op-ssh-sign "$@"
