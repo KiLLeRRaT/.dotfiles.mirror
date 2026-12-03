@@ -40,12 +40,12 @@
                "y": 24
             },
             "marks": [],
-            "name": "KR",
+            "name": "WIKI",
             "percent": 0.25,
             "swallows": [
                {
                // "class": "^Brave\\-browser$",
-               "title": "^KR$"
+               "title": "^WIKI$"
                }
             ],
             "type": "con"
@@ -82,12 +82,12 @@
                "y": 24
             },
             "marks": [],
-            "name": "WIKI",
+            "name": "KR",
             "percent": 0.25,
             "swallows": [
                {
                // "class": "^Brave\\-browser$",
-               "title": "^WIKI$"
+               "title": "^KR$"
                }
             ],
             "type": "con"
