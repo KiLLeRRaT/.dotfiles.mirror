@@ -1023,17 +1023,18 @@ bindsym XF86MonBrightnessDown exec --no-startup-id "~/.dotfiles/hosts/arch-macbo
 bindsym XF86KbdBrightnessUp exec --no-startup-id "~/.dotfiles/hosts/arch-macbookpro13/set-keyboard-brightness.sh +5"
 bindsym XF86KbdBrightnessDown exec --no-startup-id "~/.dotfiles/hosts/arch-macbookpro13/set-keyboard-brightness.sh -5"
 
-# set $screenleft eDP-1
-# set $screenmiddle DP-2
-# set $screenright DP-2
+# Joseph desk
+set $screenleft eDP-1
+set $screenmiddle DP-2-2-2
+set $screenright DP-2-3-3
 
 # set $screenleft DP-2-1
 # set $screenmiddle eDP-1
 # set $screenright DP-2-2
 
-set $screenleft DP-2-2
-set $screenmiddle DP-2-2
-set $screenright DP-2-2
+# set $screenleft DP-2-2
+# set $screenmiddle DP-2-2
+# set $screenright DP-2-2
 
 # </config>
 
