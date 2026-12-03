@@ -199,10 +199,21 @@ alias cd..="cd .."
 # Claude Code downgrades its status line to 256-color when it detects it's inside
 # tmux (via the TMUX env var), which washes out the oh-my-posh truecolor theme.
 # Unset TMUX (and pin TERM_PROGRAM) at launch so it renders full 24-bit truecolor,
-# matching the shell prompt. FORCE_COLOR=3 belt-and-braces. env bypasses this alias
-# (no recursion). NOTE: unsetting TMUX means Claude + its subprocesses can't tell
+# matching the shell prompt. FORCE_COLOR=3 belt-and-braces. env/op exec the binary, so
+# they bypass this function (no recursion). NOTE: unsetting TMUX means Claude + its subprocesses can't tell
 # they're in tmux (affects tmux-pane teammate spawning and tmux introspection).
-alias claude="env -u TMUX TERM_PROGRAM=alacritty FORCE_COLOR=3 claude"
+# If ~/.config/claude/mcp.env exists (op:// refs only, not in this public repo), wrap in ONE
+# `op run` so the MCP servers read plain env vars: one 1Password prompt instead of one per
+# server. --no-masking is required: masking pipes stdout and breaks the interactive TUI.
+claude() {
+  if [[ -f ~/.config/claude/mcp.env ]]; then
+    env -u TMUX TERM_PROGRAM=alacritty FORCE_COLOR=3 \
+      op run --account my.1password.com --no-masking --env-file ~/.config/claude/mcp.env -- \
+      claude "$@"
+  else
+    env -u TMUX TERM_PROGRAM=alacritty FORCE_COLOR=3 claude "$@"
+  fi
+}
 alias chmod="chmod -v"
 alias ncdu="ncdu --color dark"
 alias yay-Syu='yay -Syu --answerdiff All --answerclean None --ignore dracula-icons-git'
