@@ -883,6 +883,7 @@ exec --no-startup-id feh --randomize --bg-fill ~/.dotfiles/images/*; sleep 1; pi
 exec --no-startup-id pipewire-pulse
 exec_always --no-startup-id dunst
 # RESTORE LAYOUTS
+exec --no-startup-id i3-msg 'workspace $ws1; append_layout ~/.config/i3/workspaces/arch-t570/ws-1.json'
 exec --no-startup-id i3-msg 'workspace $ws2; append_layout ~/.config/i3/workspaces/arch-t570/ws-2.json'
 exec --no-startup-id i3-msg 'workspace $ws4; append_layout ~/.config/i3/workspaces/arch-t570/ws-4.json'
 exec --no-startup-id i3-msg 'workspace $ws7; append_layout ~/.config/i3/workspaces/arch-t570/ws-7.json'

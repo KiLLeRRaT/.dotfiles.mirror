@@ -1,0 +1,79 @@
+// vim:ts=4:sw=4:et:ft=jsonc
+{
+    // splith split container with 2 children
+    "border": "pixel",
+    "floating": "auto_off",
+    "layout": "splith",
+    "marks": [],
+    "percent": 1,
+    "type": "con",
+    "nodes": [
+        {
+            // tabbed split container with 1 children (left)
+            "border": "pixel",
+            "floating": "auto_off",
+            "layout": "tabbed",
+            "marks": [],
+            "percent": 0.5,
+            "type": "con",
+            "nodes": [
+                {
+                    "border": "pixel",
+                    "current_border_width": 1,
+                    "floating": "auto_off",
+                    "geometry": {
+                       "height": 1035,
+                       "width": 959,
+                       "x": 0,
+                       "y": 24
+                    },
+                    "marks": [],
+                    "name": "Spotify",
+                    "percent": 1,
+                    "swallows": [
+                       {
+                        "class": "^Spotify$"
+                       // "instance": "^spotify$",
+                       // "window_role": "^spotify$"
+                       }
+                    ],
+                    "type": "con"
+                }
+            ]
+        },
+        {
+            // tabbed split container with 1 children (right)
+            "border": "pixel",
+            "floating": "auto_off",
+            "layout": "tabbed",
+            "marks": [],
+            "percent": 0.5,
+            "type": "con",
+            "nodes": [
+                {
+                    "border": "pixel",
+                    "current_border_width": 1,
+                    "floating": "auto_off",
+                    "geometry": {
+                       "height": 1035,
+                       "width": 959,
+                       "x": 961,
+                       "y": 24
+                    },
+                    "marks": [],
+                    "name": "Google Chat",
+                    "percent": 1,
+                    "swallows": [
+                       {
+                        "class": "^google\\-chat\\-linux$"
+                       // "instance": "^google\\-chat\\-linux$",
+                       // "title": "^Chat$",
+                       // "window_role": "^browser\\-window$"
+                       }
+                    ],
+                    "type": "con"
+                }
+            ]
+        }
+    ]
+}
