@@ -4,6 +4,16 @@ set -e
 GREEN="\033[32m"
 RESET="\033[0m"
 
+# THE ARCH ISO'S COPY-ON-WRITE OVERLAY DEFAULTS TO 256M, WHICH FILLS UP WHEN CLONING AND INSTALLING TOOLS
+COWSPACE_SIZE_MB=512
+if mountpoint -q /run/archiso/cowspace; then
+	cowspace_mb=$(df --output=size -BM /run/archiso/cowspace | tail -n1 | tr -dc '0-9')
+	if [ "$cowspace_mb" -lt "$COWSPACE_SIZE_MB" ]; then
+		echo -e "${GREEN}Increasing archiso cowspace from ${cowspace_mb}M to ${COWSPACE_SIZE_MB}M${RESET}"
+		mount -o remount,size=${COWSPACE_SIZE_MB}M /run/archiso/cowspace
+	fi
+fi
+
 timedatectl set-ntp true
 sed -i 's/^#Color/Color/g' /etc/pacman.conf
 sed -i 's/^#ParallelDownloads = 5/ParallelDownloads = 10/g' /etc/pacman.conf

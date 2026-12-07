@@ -49,8 +49,11 @@ if [ "$CONFIGURE_CLEVIS" == "y" ]; then
 	done
 fi
 
-echo -e "${GREEN}Press any key to start installation...${RESET}"
-read -n1
+# THE RUNNER (install-arch2.run.sh) HAS ALREADY ASKED, SO DON'T PROMPT TWICE
+if [ -z "$INSTALL_ARCH2_RUNNER" ]; then
+	echo -e "${GREEN}Press any key to start installation...${RESET}"
+	read -n1
+fi
 
 # EXEC AS THE USER WITH OWN ENV VARS
 arch-chroot2() {

@@ -11,8 +11,11 @@ echo "LUKS_PASSWORD=$(GET_VAR LUKS_PASSWORD)"
 echo "ENCRYPTED_BOOT=$(GET_YN ENCRYPTED_BOOT n "Encrypt /boot? GRUB will ask for the LUKS password. Choose N for clevis/Tang network unlock.")"
 source ./variables
 
-echo -e "${GREEN}Press any key to mount volumes...${RESET}"
-read -n 1
+# THE RUNNER (install-arch2.run.sh) HAS ALREADY ASKED, SO DON'T PROMPT TWICE
+if [ -z "$INSTALL_ARCH2_RUNNER" ]; then
+	echo -e "${GREEN}Press any key to mount volumes...${RESET}"
+	read -n 1
+fi
 
 
 # PARTITION SETUP

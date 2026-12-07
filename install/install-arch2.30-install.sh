@@ -31,8 +31,11 @@ echo "CONFIGURE_QEMU=$(GET_YN CONFIGURE_QEMU n "Install virt-manager, libvirt, Q
 echo "CONFIGURE_XORG_TAPTOCLICK=$(GET_YN CONFIGURE_XORG_TAPTOCLICK y "Enable touchpad tap-to-click and natural two-finger scrolling in Xorg? Mainly for laptops.")"
 source ./variables
 
-echo -e "${GREEN}Press any key to start installation...${RESET}"
-read -n 1
+# THE RUNNER (install-arch2.run.sh) HAS ALREADY ASKED, SO DON'T PROMPT TWICE
+if [ -z "$INSTALL_ARCH2_RUNNER" ]; then
+	echo -e "${GREEN}Press any key to start installation...${RESET}"
+	read -n 1
+fi
 
 # SET MIRRORS
 sed -i 's/^/#^/' /etc/pacman.d/mirrorlist
