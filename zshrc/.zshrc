@@ -205,7 +205,7 @@ alias cd..="cd .."
 # If ~/.config/claude/mcp.env exists (op:// refs only, not in this public repo), wrap in ONE
 # `op run` so the MCP servers read plain env vars: one 1Password prompt instead of one per
 # server. --no-masking is required: masking pipes stdout and breaks the interactive TUI.
-claude() {
+function claude {
   if [[ -f ~/.config/claude/mcp.env ]]; then
     env -u TMUX TERM_PROGRAM=alacritty FORCE_COLOR=3 \
       op run --account my.1password.com --no-masking --env-file ~/.config/claude/mcp.env -- \
