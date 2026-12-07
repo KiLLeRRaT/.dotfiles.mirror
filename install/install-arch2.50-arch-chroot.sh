@@ -112,7 +112,7 @@ fi
 if [ "$SSH_AUTHORIZED_KEY" == "y" ]; then
 	echo -e "${GREEN}Authorizing SSH key and disabling SSH password logins${RESET}"
 	PUBKEY=$(cat /mnt/home/$USERNAME/.dotfiles/ssh/.ssh/id_ed25519.pub)
-	arch-chroot -u $USERNAME /mnt /bin/bash -c "install -d -m 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+	arch-chroot -u $USERNAME /mnt /bin/bash -c "install -d -m 700 /home/$USERNAME/.ssh && touch /home/$USERNAME/.ssh/authorized_keys && chmod 600 /home/$USERNAME/.ssh/authorized_keys"
 	if ! grep -qxF "$PUBKEY" /mnt/home/$USERNAME/.ssh/authorized_keys; then
 		echo "$PUBKEY" >> /mnt/home/$USERNAME/.ssh/authorized_keys
 	fi
@@ -126,6 +126,8 @@ if [ "$SSH_AUTHORIZED_KEY" == "y" ]; then
 		PasswordAuthentication no
 		KbdInteractiveAuthentication no
 	EOF
+	# sshd -t NEEDS HOST KEYS, WHICH OTHERWISE ONLY GET CREATED ON FIRST BOOT
+	arch-chroot /mnt ssh-keygen -A
 	arch-chroot /mnt sshd -t
 fi
 
