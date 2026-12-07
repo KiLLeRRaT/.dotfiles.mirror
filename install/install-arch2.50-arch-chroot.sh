@@ -46,13 +46,23 @@ if [ "$CONFIGURE_CLEVIS" == "y" ]; then
 		echo -e "\033[31mInvalid clevis config: TANG_URLS='$TANG_URLS' TANG_THRESHOLD='$TANG_THRESHOLD' (must be 1-$TANG_COUNT). Fix ./variables and re-run.${RESET}"
 		exit 1
 	fi
+	# EVERY SELECTED SERVER HAS TO ANSWER WHEN BINDING: sss ENCRYPTS A SHARE TO EACH ONE. THE THRESHOLD ONLY
+	# APPLIES WHEN UNLOCKING. CHECK NOW, BEFORE THE LONG AUR BUILDS, RATHER THAN FAILING AT THE BIND.
+	TANG_UNREACHABLE=()
 	for url in ${TANG_URLS//,/ }; do
 		if curl -sf --max-time 5 "$url/adv" > /dev/null; then
 			echo -e "${GREEN}Tang reachable: $url${RESET}"
 		else
 			echo -e "\033[31mTang NOT reachable: $url${RESET}"
+			TANG_UNREACHABLE+=("$url")
 		fi
 	done
+	if [ ${#TANG_UNREACHABLE[@]} -gt 0 ]; then
+		echo -e "\033[31mclevis needs every selected Tang server to be reachable while binding (the threshold only"
+		echo -e "applies when unlocking). Fix the network, or remove the unreachable servers from TANG_URLS (and lower"
+		echo -e "TANG_THRESHOLD if needed) in ./variables, then re-run.${RESET}"
+		exit 1
+	fi
 fi
 
 # THE RUNNER (install-arch2.run.sh) HAS ALREADY ASKED, SO DON'T PROMPT TWICE
