@@ -21,6 +21,10 @@ echo "USER_PASSWORD=$(GET_VAR USER_PASSWORD)"
 echo "CONFIGURE_QEMU=$(GET_YN CONFIGURE_QEMU n "Install virt-manager, libvirt, QEMU and swtpm for running virtual machines?")"
 echo "CONFIGURE_XORG_TAPTOCLICK=$(GET_YN CONFIGURE_XORG_TAPTOCLICK y "Enable touchpad tap-to-click and natural two-finger scrolling in Xorg? Mainly for laptops.")"
 echo "CONFIGURE_ARCHISO_BOOT=$(GET_YN CONFIGURE_ARCHISO_BOOT y "Add an Arch Linux ISO entry to GRUB, so you can boot the installer/rescue system without a USB key? (Downloads and verifies the latest ISO from an NZ mirror onto the EFI partition)")"
+# DEFAULT TO YES WHEN THE INSTALLER ITSELF IS RUNNING IN A VM
+VM_GUEST_DEFAULT=n
+if systemd-detect-virt -q --vm; then VM_GUEST_DEFAULT=y; fi
+echo "CONFIGURE_VM_GUEST=$(GET_YN CONFIGURE_VM_GUEST $VM_GUEST_DEFAULT "Install QEMU/KVM guest tools (guest agent, shared clipboard, auto-resize with the virt-manager window)?")"
 source ./variables
 
 DEVICE_UUID=$(blkid -s UUID -o value "$DEV_ROOT")
@@ -351,6 +355,13 @@ fi
 if [ "$CONFIGURE_QEMU" == "y" ]; then
 	echo -e "${GREEN}Configure QEMU${RESET}"
 	arch-chroot /mnt pacman --noconfirm --needed -Syu virt-manager libvirt qemu virt-viewer swtpm
+fi
+
+if [ "$CONFIGURE_VM_GUEST" == "y" ]; then
+	echo -e "${GREEN}Configure QEMU/KVM guest tools${RESET}"
+	# BOTH START FROM UDEV WHEN THEIR virtio CHANNELS APPEAR, SO THERE'S NOTHING TO ENABLE. THE SESSION AGENT
+	# (spice-vdagent) IS STARTED BY i3, AND STEP 50 STOWS THE AUTO-RESIZE UDEV RULE (qemu-guest)
+	arch-chroot /mnt pacman --noconfirm --needed -Syu qemu-guest-agent spice-vdagent
 fi
 
 echo -e "${GREEN}Done${RESET}"

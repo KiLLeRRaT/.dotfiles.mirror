@@ -545,6 +545,10 @@ exec --no-startup-id lxpolkit
 
 exec --no-startup-id nm-applet
 
+# QEMU/KVM GUESTS: SHARED CLIPBOARD (AND RESIZE EVENTS) WITH virt-manager. i3 DOESN'T RUN XDG AUTOSTART ENTRIES, SO
+# START THE SESSION AGENT HERE. DOES NOTHING WHERE spice-vdagent ISN'T INSTALLED (SEE CONFIGURE_VM_GUEST)
+exec --no-startup-id sh -c 'command -v spice-vdagent > /dev/null && exec spice-vdagent'
+
 # exec --no-startup-id xautolock -time 10 -locker "betterlockscreen --lock blur" -corners 000-
 # exec --no-startup-id xautolock -time 10 -locker "$HOME/.dotfiles/xautolock/xautolock.sh && betterlockscreen --lock blur" -corners 000-
 # exec --no-startup-id xautolock -time 10 -locker "$HOME/.dotfiles/xautolock/xautolock.sh && betterlockscreen --lock blur"
@@ -872,12 +876,10 @@ exec --no-startup-id i3-msg 'workspace $ws3; exec alacritty --title "Terminal Bu
 
 # <config hostname="arch-crowdstrike">
 exec --no-startup-id /opt/netskope/stagent/stAgentUI
-exec --no-startup-id spice-vdagent
 exec --no-startup-id pkill xautolock # WE don't want this on our arch VM, since the host will lock
 # </config>
 
 # <config hostname="arch-crowdstrikemobile">
-exec --no-startup-id spice-vdagent # SHARED CLIPBOARD AND AUTO-RESIZE WITH virt-manager
 exec --no-startup-id pkill xautolock # WE don't want this on our arch VM, since the host will lock
 # </config>
 
