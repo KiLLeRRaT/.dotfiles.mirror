@@ -14,19 +14,24 @@ echo "NEW_HOSTNAME=$(GET_VAR NEW_HOSTNAME)"
 echo "USERNAME=$(GET_VAR USERNAME)"
 echo "CONFIGURE_PACMAN_HOOKS=$(GET_YN CONFIGURE_PACMAN_HOOKS y "Install the pacman hooks from ~/.dotfiles/pacman/hooks into /etc/pacman.d/hooks?")"
 echo "ENCRYPTED_BOOT=$(GET_YN ENCRYPTED_BOOT n "Encrypt /boot? GRUB will ask for the LUKS password. Choose N for clevis/Tang network unlock.")"
+# GET_VAR/GET_YN RUN INSIDE $(...), A SUBSHELL, SO RELOAD ./variables BEFORE TESTING AN ANSWER
+source ./variables
 
 # CLEVIS/TANG NETWORK UNLOCK, ONLY MAKES SENSE WITH AN UNENCRYPTED /boot (GRUB WOULD PROMPT ANYWAY)
 if [ "$ENCRYPTED_BOOT" != "y" ]; then
 	echo "CONFIGURE_CLEVIS=$(GET_YN CONFIGURE_CLEVIS y "Unlock root automatically at boot using clevis/Tang network servers? The LUKS password still works as a fallback.")"
+	source ./variables
 	if [ "$CONFIGURE_CLEVIS" == "y" ]; then
 		echo "DEV_ROOT=$(GET_VAR DEV_ROOT '/dev/$(lsblk --list | fzf --header-lines=1 --prompt="Please select DEV_ROOT: " | cut -d" " -f1)')"
 		echo "LUKS_PASSWORD=$(GET_VAR LUKS_PASSWORD)"
 		# COMMA SEPARATED, NO SPACES, SO IT SURVIVES GET_VAR'S eval
 		echo "TANG_URLS=$(GET_VAR TANG_URLS '$(printf "%s\n" http://tang-1.maclaurin.gouws.org:1234 http://tang-1.rudie.gouws.org:1234 http://tang-1.gouws.org:1234 http://sierrafoxtrot.gouws.org:1234 | fzf --multi --prompt="Tang servers, TAB to select multiple: " | paste -sd,)')"
+		source ./variables
 		TANG_COUNT=$(echo "$TANG_URLS" | tr ',' '\n' | grep -c .)
 		echo "How many of the $TANG_COUNT Tang servers must respond to unlock at boot? (1-$TANG_COUNT)"
 		echo "TANG_THRESHOLD=$(GET_VAR TANG_THRESHOLD)"
 		echo "CLEVIS_IFACE=$(GET_VAR CLEVIS_IFACE '$(printf "%s\n" eth0 wlan0 | fzf --prompt="Initramfs network interface for clevis: ")')"
+		source ./variables
 		if [ "$CLEVIS_IFACE" == "wlan0" ]; then
 			echo "CLEVIS_WIFI_SSID=$(GET_VAR CLEVIS_WIFI_SSID)"
 			echo "CLEVIS_WIFI_PASSWORD=$(GET_VAR CLEVIS_WIFI_PASSWORD)"
@@ -36,6 +41,7 @@ fi
 source ./variables
 
 if [ "$CONFIGURE_CLEVIS" == "y" ]; then
+	TANG_COUNT=$(echo "$TANG_URLS" | tr ',' '\n' | grep -c . || true)
 	if [ -z "$TANG_URLS" ] || ! [[ "$TANG_THRESHOLD" =~ ^[0-9]+$ ]] || [ "$TANG_THRESHOLD" -lt 1 ] || [ "$TANG_THRESHOLD" -gt "$TANG_COUNT" ]; then
 		echo -e "\033[31mInvalid clevis config: TANG_URLS='$TANG_URLS' TANG_THRESHOLD='$TANG_THRESHOLD' (must be 1-$TANG_COUNT). Fix ./variables and re-run.${RESET}"
 		exit 1
