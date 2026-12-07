@@ -71,7 +71,15 @@ arch-chroot2() {
 		"$@"
 }
 
+# A BROKEN AUR PACKAGE (E.G. A STALE CHECKSUM UPSTREAM) SHOULDN'T STOP THE WHOLE INSTALL: FAILURES ARE
+# COLLECTED AND LISTED AT THE END. ALREADY INSTALLED PACKAGES ARE SKIPPED SO RE-RUNS DON'T REBUILD EVERYTHING
+# (yay -Syu HANDLES UPDATES LATER).
+FAILED_AUR=()
 installAurPackage() {
+	if arch-chroot /mnt pacman -Q "$1" &> /dev/null; then
+		echo "$1 is already installed, skipping"
+		return 0
+	fi
 	arch-chroot2 /bin/bash -l -- <<- EOF
 		pushd /home/$USERNAME/source-aur
 		echo "Installing $1"
@@ -87,7 +95,10 @@ installAurPackage() {
 		popd
 	EOF
 	echo "Done building $1, installing now..."
-	arch-chroot /mnt /bin/bash -c "pacman --noconfirm --needed -U /home/$USERNAME/source-aur/$1/*.pkg.*"
+	if ! arch-chroot /mnt /bin/bash -c "pacman --noconfirm --needed -U /home/$USERNAME/source-aur/$1/*.pkg.*"; then
+		echo -e "\033[31mAUR package $1 failed to build or install, continuing without it${RESET}"
+		FAILED_AUR+=("$1")
+	fi
 }
 
 echo -e "${GREEN}Creating xdg-user-dirs${RESET}" # FOR 1Password download dir and other apps that use XDG directories
@@ -241,11 +252,14 @@ if [ "$CONFIGURE_CLEVIS" == "y" ]; then
 
 	arch-chroot /mnt pacman -Sy --noconfirm --needed clevis mkinitcpio-netconf
 	installAurPackage mkinitcpio-clevis-hook
+	# THE INITRAMFS NEEDS THIS HOOK, SO DON'T CARRY ON WITHOUT IT
+	arch-chroot /mnt pacman -Q mkinitcpio-clevis-hook > /dev/null || { echo -e "\033[31mmkinitcpio-clevis-hook is required for clevis, stopping${RESET}"; exit 1; }
 
 	CLEVIS_HOOKS="netconf dns clevis"
 	if [ "$CLEVIS_IFACE" == "wlan0" ]; then
 		arch-chroot /mnt pacman -Sy --noconfirm --needed wpa_supplicant
 		installAurPackage mkinitcpio-wifi
+		arch-chroot /mnt pacman -Q mkinitcpio-wifi > /dev/null || { echo -e "\033[31mmkinitcpio-wifi is required for clevis over WiFi, stopping${RESET}"; exit 1; }
 		mkdir -p /mnt/etc/wpa_supplicant
 		arch-chroot /mnt wpa_passphrase "$CLEVIS_WIFI_SSID" "$CLEVIS_WIFI_PASSWORD" > /mnt/etc/wpa_supplicant/initcpio.conf
 		chmod 400 /mnt/etc/wpa_supplicant/initcpio.conf
@@ -284,5 +298,9 @@ if [ "$CONFIGURE_CLEVIS" == "y" ]; then
 fi
 
 
+
+if [ ${#FAILED_AUR[@]} -gt 0 ]; then
+	echo -e "\033[31mThese AUR packages failed and need installing by hand (e.g. yay -S <pkg>): ${FAILED_AUR[*]}${RESET}"
+fi
 
 echo -e "${GREEN}Done${RESET}"
