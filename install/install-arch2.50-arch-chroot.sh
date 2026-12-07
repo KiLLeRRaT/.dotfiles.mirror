@@ -81,18 +81,30 @@ installAurPackage() {
 		return 0
 	fi
 	arch-chroot2 /bin/bash -l -- <<- EOF
-		pushd /home/$USERNAME/source-aur
+		cd /home/$USERNAME/source-aur
 		echo "Installing $1"
 		if [ ! -d $1 ]; then
 			git clone https://aur.archlinux.org/$1.git
-			cd $1
 		else
-			cd $1
-			git pull
+			git -C $1 pull
 		fi
+	EOF
+	# makepkg RUNS AS THE USER WITHOUT sudo, SO INSTALL THE PACKAGE'S OFFICIAL-REPO depends/makedepends AS ROOT
+	# FIRST. AUR-ONLY DEPENDENCIES STILL NEED THEIR OWN installAurPackage CALL BEFORE THIS ONE.
+	local srcinfo=/mnt/home/$USERNAME/source-aur/$1/.SRCINFO
+	if [ -f "$srcinfo" ]; then
+		local dep repo_deps=()
+		for dep in $(sed -n 's/^\s*\(make\)\?depends = //p' "$srcinfo" | sed 's/[<>=].*//' | sort -u); do
+			arch-chroot /mnt pacman -Si "$dep" &> /dev/null && repo_deps+=("$dep")
+		done
+		if [ ${#repo_deps[@]} -gt 0 ]; then
+			arch-chroot /mnt pacman -S --noconfirm --needed --asdeps "${repo_deps[@]}" || true
+		fi
+	fi
+	arch-chroot2 /bin/bash -l -- <<- EOF
+		cd /home/$USERNAME/source-aur/$1
 		rm -f *.pkg.tar.*
 		makepkg
-		popd
 	EOF
 	echo "Done building $1, installing now..."
 	if ! arch-chroot /mnt /bin/bash -c "pacman --noconfirm --needed -U /home/$USERNAME/source-aur/$1/*.pkg.*"; then
