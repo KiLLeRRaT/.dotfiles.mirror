@@ -76,6 +76,7 @@ installAurPackage() {
 			cd $1
 			git pull
 		fi
+		rm -f *.pkg.tar.*
 		makepkg
 		popd
 	EOF
@@ -87,7 +88,9 @@ echo -e "${GREEN}Creating xdg-user-dirs${RESET}" # FOR 1Password download dir an
 arch-chroot2 xdg-user-dirs-update
 
 echo -e "${GREEN}Cloning dotfiles${RESET}"
-arch-chroot -u $USERNAME /mnt git clone https://forgejo.gouws.org/albert/.dotfiles /home/$USERNAME/.dotfiles
+if [ ! -d /mnt/home/$USERNAME/.dotfiles ]; then
+	arch-chroot -u $USERNAME /mnt git clone https://forgejo.gouws.org/albert/.dotfiles /home/$USERNAME/.dotfiles
+fi
 
 echo -e "${GREEN}Generating host config${RESET}"
 arch-chroot2 /home/$USERNAME/.dotfiles/nvim-lua/.config/nvim/generateHostConfig.sh
@@ -99,7 +102,13 @@ if [ "$CONFIGURE_PACMAN_HOOKS" == "y" ]; then
 fi
 
 echo -e "${GREEN}Running stow${RESET}"
-arch-chroot /mnt /bin/bash -c "cd /home/$USERNAME/.dotfiles/hosts/arch-agouws && stow -t ~ xinitrc"
+# USE THIS HOST'S xinitrc IF THERE IS ONE, OTHERWISE FALL BACK TO arch-agouws'S (GENERIC: xrdb, KEY REPEAT, i3)
+XINITRC_HOST=$NEW_HOSTNAME
+if [ ! -d /mnt/home/$USERNAME/.dotfiles/hosts/$XINITRC_HOST/xinitrc ]; then
+	echo "No hosts/$XINITRC_HOST/xinitrc, using hosts/arch-agouws/xinitrc"
+	XINITRC_HOST=arch-agouws
+fi
+arch-chroot -u $USERNAME /mnt /bin/bash -c "cd /home/$USERNAME/.dotfiles/hosts/$XINITRC_HOST && stow -t /home/$USERNAME xinitrc"
 # arch-chroot /mnt mv /etc/lightdm/lightdm-gtk-greeter.conf{,.bak}
 arch-chroot /mnt /bin/bash -c "cd /home/$USERNAME/.dotfiles && stow -t / lightdm"
 
@@ -141,7 +150,7 @@ EOF
 installAurPackage 1password
 
 
-cp /mnt/etc/pam.d/login /mnt/etc/pam.d/login.bak
+[ -f /mnt/etc/pam.d/login.bak ] || cp /mnt/etc/pam.d/login /mnt/etc/pam.d/login.bak
 cat <<- EOF > /mnt/etc/pam.d/login
 	#%PAM-1.0
 	auth       required     pam_securetty.so
@@ -179,7 +188,9 @@ installAurPackage nvm
 arch-chroot /mnt pacman -Sy --noconfirm --needed libkeybinder3 python-setproctitle python-pipenv
 installAurPackage emote # Emoji picker, launch with Ctrl + Alt + E
 
-arch-chroot /mnt pacman -R --noconfirm i3lock
+if arch-chroot /mnt pacman -Q i3lock &> /dev/null; then
+	arch-chroot /mnt pacman -R --noconfirm i3lock
+fi
 
 arch-chroot /mnt pacman -Sy --noconfirm --needed xcb-util-xrm
 installAurPackage i3lock-color
@@ -209,7 +220,11 @@ arch-chroot2 /bin/bash -l -- <<- EOF
 EOF
 
 # arch-chroot /mnt ln -s /home/$USERNAME/.dotfiles/scripts/dmenu_recency /usr/local/bin/dmenu_recency
-ln -s /home/$USERNAME/.dotfiles/scripts/dmenu_recency /mnt/usr/local/bin/dmenu_recency
+ln -sf /home/$USERNAME/.dotfiles/scripts/dmenu_recency /mnt/usr/local/bin/dmenu_recency
+# PERMANENT ROOT ROLLBACK TO A SNAPPER SNAPSHOT, RESTORING MATCHING KERNELS FROM /.bootbackup
+ln -sf /home/$USERNAME/.dotfiles/install/snapper-restore-root.sh /mnt/usr/local/bin/snapper-restore-root
+# REFRESH THE ARCH ISO ON THE EFI PARTITION FOR THE GRUB "Arch Linux ISO" ENTRY
+ln -sf /home/$USERNAME/.dotfiles/install/update-archiso.sh /mnt/usr/local/bin/update-archiso
 
 
 if [ "$CONFIGURE_CLEVIS" == "y" ]; then
@@ -237,17 +252,25 @@ if [ "$CONFIGURE_CLEVIS" == "y" ]; then
 	cp /mnt/home/$USERNAME/.dotfiles/clevis/etc/initcpio/install/dns /mnt/etc/initcpio/install/dns
 
 	echo -e "${GREEN}Adding '$CLEVIS_HOOKS' before encrypt in mkinitcpio HOOKS${RESET}"
-	sed -i.bak-clevis "/^HOOKS=/s/ encrypt / $CLEVIS_HOOKS encrypt /" /mnt/etc/mkinitcpio.conf
+	if ! grep -q '^HOOKS=.* clevis ' /mnt/etc/mkinitcpio.conf; then
+		sed -i.bak-clevis "/^HOOKS=/s/ encrypt / $CLEVIS_HOOKS encrypt /" /mnt/etc/mkinitcpio.conf
+	fi
 
 	echo -e "${GREEN}Adding network kernel params to GRUB${RESET}"
-	sed -i.bak-clevis "s|^GRUB_CMDLINE_LINUX=\"\(.*\)\"|GRUB_CMDLINE_LINUX=\"\1 ip=:::::$CLEVIS_IFACE:dhcp netconf_timeout=10\"|" /mnt/etc/default/grub
+	if ! grep -q '^GRUB_CMDLINE_LINUX=.*ip=:::::' /mnt/etc/default/grub; then
+		sed -i.bak-clevis "s|^GRUB_CMDLINE_LINUX=\"\(.*\)\"|GRUB_CMDLINE_LINUX=\"\1 ip=:::::$CLEVIS_IFACE:dhcp netconf_timeout=10\"|" /mnt/etc/default/grub
+	fi
 
 	# BUILD: {"t":N,"pins":{"tang":[{"url":"..."},...]}}
 	TANG_PINS=$(echo "$TANG_URLS" | tr ',' '\n' | sed 's|.*|{"url":"&"}|' | paste -sd,)
 	CLEVIS_CONFIG="{\"t\":$TANG_THRESHOLD,\"pins\":{\"tang\":[$TANG_PINS]}}"
-	echo -e "${GREEN}Binding $DEV_ROOT with: $CLEVIS_CONFIG${RESET}"
-	echo -e "${GREEN}Verify each Tang key thumbprint before trusting it${RESET}"
-	echo -n "$LUKS_PASSWORD" | arch-chroot /mnt clevis luks bind -k - -d "$DEV_ROOT" sss "$CLEVIS_CONFIG"
+	if [ -n "$(arch-chroot /mnt clevis luks list -d "$DEV_ROOT" 2> /dev/null)" ]; then
+		echo -e "${GREEN}$DEV_ROOT already has a clevis binding, skipping bind${RESET}"
+	else
+		echo -e "${GREEN}Binding $DEV_ROOT with: $CLEVIS_CONFIG${RESET}"
+		echo -e "${GREEN}Verify each Tang key thumbprint before trusting it${RESET}"
+		echo -n "$LUKS_PASSWORD" | arch-chroot /mnt clevis luks bind -k - -d "$DEV_ROOT" sss "$CLEVIS_CONFIG"
+	fi
 	arch-chroot /mnt clevis luks list -d "$DEV_ROOT"
 
 	arch-chroot /mnt mkinitcpio -P

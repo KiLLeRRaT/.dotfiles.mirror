@@ -1,4 +1,6 @@
-# Runs after 00-timeshift-autosnap and before 60-mkinitcpio-remove (which deletes kernels from /boot).
+# Runs before 05-snap-pac-pre (sorts first alphabetically: b < s), so snapper's pre snapshot contains
+# this backup, and before 60-mkinitcpio-remove (which deletes kernels from /boot).
+# snapper-restore-root restores kernels from the newest backup inside the snapshot being rolled back to.
 [Trigger]
 Type = Path
 Operation = Install
@@ -30,4 +32,4 @@ Target = nvidia-open
 Depends = rsync
 Description = Backing up pre /boot...
 When = PreTransaction
-Exec = /usr/bin/bash -c 'now=$(date +%Y_%m_%d_%H.%M.%S); rsync -a --mkpath --delete /boot/ "/.bootbackup/${now}_pre"/ && touch "/.bootbackup/${now}_pre"'
+Exec = /usr/bin/bash -c 'now=$(date +%Y_%m_%d_%H.%M.%S); rsync -a --mkpath --delete --exclude=/archiso/ /boot/ "/.bootbackup/${now}_pre"/ && touch "/.bootbackup/${now}_pre"'

@@ -1,4 +1,5 @@
 # Numbered 98 so it runs after 90-mkinitcpio-install and 96-nvidia, which rebuild initramfs.
+# Also runs before zz-snap-pac-post, so snapper's post snapshot contains this backup.
 [Trigger]
 Type = Path
 Operation = Install
@@ -30,4 +31,4 @@ Target = nvidia-open
 Depends = rsync
 Description = Backing up post /boot...
 When = PostTransaction
-Exec = /usr/bin/bash -c 'now=$(date +%Y_%m_%d_%H.%M.%S); rsync -a --mkpath --delete /boot/ "/.bootbackup/${now}_post"/ && touch "/.bootbackup/${now}_post"'
+Exec = /usr/bin/bash -c 'now=$(date +%Y_%m_%d_%H.%M.%S); rsync -a --mkpath --delete --exclude=/archiso/ /boot/ "/.bootbackup/${now}_post"/ && touch "/.bootbackup/${now}_post"'

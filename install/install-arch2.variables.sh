@@ -14,12 +14,17 @@ if mountpoint -q /run/archiso/cowspace; then
 	fi
 fi
 
-timedatectl set-ntp true
-sed -i 's/^#Color/Color/g' /etc/pacman.conf
-sed -i 's/^#ParallelDownloads = 5/ParallelDownloads = 10/g' /etc/pacman.conf
-pacman -Syy
-pacman -S archlinux-keyring --noconfirm --needed
-pacman -Sy --noconfirm --needed git fzf
+# PREPARE THE LIVE ENVIRONMENT ONCE PER BOOT, NOT EVERY TIME A SCRIPT SOURCES THIS FILE
+LIVE_ENV_PREPARED=/tmp/install-arch2.live-env-prepared
+if [ ! -f "$LIVE_ENV_PREPARED" ]; then
+	timedatectl set-ntp true
+	sed -i 's/^#Color/Color/g' /etc/pacman.conf
+	sed -i 's/^#ParallelDownloads = 5/ParallelDownloads = 10/g' /etc/pacman.conf
+	pacman -Syy
+	pacman -S archlinux-keyring --noconfirm --needed
+	pacman -Sy --noconfirm --needed git fzf
+	touch "$LIVE_ENV_PREPARED"
+fi
 
 # Function to get a variable value
 GET_VAR() {
