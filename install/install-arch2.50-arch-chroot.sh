@@ -76,7 +76,7 @@ arch-chroot2() {
 # (yay -Syu HANDLES UPDATES LATER).
 FAILED_AUR=()
 installAurPackage() {
-	if arch-chroot /mnt pacman -Q "$1" &> /dev/null; then
+	if arch-chroot /mnt pacman -Qq | grep -qx "$1"; then
 		echo "$1 is already installed, skipping"
 		return 0
 	fi
@@ -223,7 +223,8 @@ installAurPackage nvm
 arch-chroot /mnt pacman -Sy --noconfirm --needed libkeybinder3 python-setproctitle python-pipenv
 installAurPackage emote # Emoji picker, launch with Ctrl + Alt + E
 
-if arch-chroot /mnt pacman -Q i3lock &> /dev/null; then
+# EXACT NAME MATCH: pacman -Q i3lock ALSO MATCHES i3lock-color, WHICH PROVIDES i3lock
+if arch-chroot /mnt pacman -Qq | grep -qx i3lock; then
 	arch-chroot /mnt pacman -R --noconfirm i3lock
 fi
 
