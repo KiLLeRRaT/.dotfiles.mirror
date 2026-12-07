@@ -101,14 +101,20 @@ installAurPackage() {
 			arch-chroot /mnt pacman -S --noconfirm --needed --asdeps "${repo_deps[@]}" || true
 		fi
 	fi
-	arch-chroot2 /bin/bash -l -- <<- EOF
+	# A FAILED BUILD MUSTN'T TRIP set -e, IT'S RECORDED IN FAILED_AUR INSTEAD
+	if ! arch-chroot2 /bin/bash -l -- <<- EOF
 		cd /home/$USERNAME/source-aur/$1
 		rm -f *.pkg.tar.*
 		makepkg
 	EOF
+	then
+		echo -e "\033[31mAUR package $1 failed to build, continuing without it${RESET}"
+		FAILED_AUR+=("$1")
+		return 0
+	fi
 	echo "Done building $1, installing now..."
 	if ! arch-chroot /mnt /bin/bash -c "pacman --noconfirm --needed -U /home/$USERNAME/source-aur/$1/*.pkg.*"; then
-		echo -e "\033[31mAUR package $1 failed to build or install, continuing without it${RESET}"
+		echo -e "\033[31mAUR package $1 failed to install, continuing without it${RESET}"
 		FAILED_AUR+=("$1")
 	fi
 }
