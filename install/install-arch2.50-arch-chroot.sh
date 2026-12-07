@@ -14,6 +14,7 @@ echo "NEW_HOSTNAME=$(GET_VAR NEW_HOSTNAME)"
 echo "USERNAME=$(GET_VAR USERNAME)"
 echo "CONFIGURE_PACMAN_HOOKS=$(GET_YN CONFIGURE_PACMAN_HOOKS y "Install the pacman hooks from ~/.dotfiles/pacman/hooks into /etc/pacman.d/hooks?")"
 echo "ENCRYPTED_BOOT=$(GET_YN ENCRYPTED_BOOT n "Encrypt /boot? GRUB will ask for the LUKS password. Choose N for clevis/Tang network unlock.")"
+echo "SSH_AUTHORIZED_KEY=$(GET_YN SSH_AUTHORIZED_KEY y "Authorize ~/.dotfiles/ssh/.ssh/id_ed25519.pub for SSH logins as your user, and disable SSH password logins?")"
 # GET_VAR/GET_YN RUN INSIDE $(...), A SUBSHELL, SO RELOAD ./variables BEFORE TESTING AN ANSWER
 source ./variables
 
@@ -135,6 +136,26 @@ arch-chroot2 xdg-user-dirs-update
 echo -e "${GREEN}Cloning dotfiles${RESET}"
 if [ ! -d /mnt/home/$USERNAME/.dotfiles ]; then
 	arch-chroot -u $USERNAME /mnt git clone https://forgejo.gouws.org/albert/.dotfiles /home/$USERNAME/.dotfiles
+fi
+
+if [ "$SSH_AUTHORIZED_KEY" == "y" ]; then
+	echo -e "${GREEN}Authorizing SSH key and disabling SSH password logins${RESET}"
+	PUBKEY=$(cat /mnt/home/$USERNAME/.dotfiles/ssh/.ssh/id_ed25519.pub)
+	arch-chroot -u $USERNAME /mnt /bin/bash -c "install -d -m 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+	if ! grep -qxF "$PUBKEY" /mnt/home/$USERNAME/.ssh/authorized_keys; then
+		echo "$PUBKEY" >> /mnt/home/$USERNAME/.ssh/authorized_keys
+	fi
+	# DROP-INS ARE READ BEFORE THE REST OF sshd_config, AND sshd KEEPS THE FIRST VALUE IT SEES
+	if ! grep -q '^Include /etc/ssh/sshd_config.d/\*.conf' /mnt/etc/ssh/sshd_config; then
+		sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /mnt/etc/ssh/sshd_config
+	fi
+	mkdir -p /mnt/etc/ssh/sshd_config.d
+	cat > /mnt/etc/ssh/sshd_config.d/10-key-only.conf <<- EOF
+		# WRITTEN BY install-arch2.50-arch-chroot.sh: KEY LOGINS ONLY
+		PasswordAuthentication no
+		KbdInteractiveAuthentication no
+	EOF
+	arch-chroot /mnt sshd -t
 fi
 
 echo -e "${GREEN}Generating host config${RESET}"
