@@ -83,7 +83,7 @@ update_grub() {
 }
 
 echo "Checking $MIRROR for the latest ISO"
-SUMS=$(curl -fsSL "$MIRROR/sha256sums.txt") || die "Couldn't download $MIRROR/sha256sums.txt"
+SUMS=$(curl -fsSL --connect-timeout 20 --max-time 60 --retry 5 --retry-all-errors "$MIRROR/sha256sums.txt") || die "Couldn't download $MIRROR/sha256sums.txt"
 ISO_NAME=$(echo "$SUMS" | awk '$2 ~ /^archlinux-[0-9.]+-x86_64\.iso$/ {print $2}' | sort | tail -n1)
 ISO_SHA=$(echo "$SUMS" | awk -v name="$ISO_NAME" '$2 == name {print $1}')
 [ -n "$ISO_NAME" ] && [ -n "$ISO_SHA" ] || die "No versioned ISO listed in sha256sums.txt"
@@ -100,12 +100,35 @@ fi
 STAGE=$(mktemp -d "$ROOT/var/tmp/update-archiso.XXXXXX")
 trap 'rm -rf "$STAGE"' EXIT
 
-echo "Downloading $ISO_NAME"
-curl -fL --progress-bar -o "$STAGE/$ISO_NAME" "$MIRROR/$ISO_NAME"
-curl -fsSL -o "$STAGE/$ISO_NAME.sig" "$MIRROR/$ISO_NAME.sig"
+# GIVE UP ON A STALLED TRANSFER (UNDER 1KB/s FOR 60s) AND RETRY, RESUMING WHERE IT LEFT OFF
+CURL_OPTS=(-fL --connect-timeout 20 --speed-limit 1024 --speed-time 60 --retry 10 --retry-delay 5 --retry-all-errors)
+
+verify_checksum() {
+	echo "$ISO_SHA  $STAGE/$ISO_NAME" | sha256sum -c --status -
+}
+
+# WHEN RUN FROM THE ARCH LIVE SYSTEM AND IT IS THE SAME RELEASE, COPY THE ISO FROM THE BOOT MEDIUM INSTEAD OF
+# DOWNLOADING IT AGAIN. THE MEDIUM CAN BE BIGGER THAN THE ISO (A USB KEY), SO COPY EXACTLY THE ISO'S SIZE.
+copy_from_live_medium() {
+	local bootmnt=/run/archiso/bootmnt dev size
+	mountpoint -q "$bootmnt" || return 1
+	[ "archlinux-$(cat "$bootmnt/arch/version" 2> /dev/null)-x86_64.iso" == "$ISO_NAME" ] || return 1
+	dev=$(findmnt -no SOURCE "$bootmnt") || return 1
+	size=$(curl -fsSIL "${CURL_OPTS[@]}" "$MIRROR/$ISO_NAME" | tr -d '\r' | awk 'tolower($1) == "content-length:" {n=$2} END {print n}')
+	[ -n "$size" ] || return 1
+	echo "The live system is $ISO_NAME, copying it from $dev instead of downloading"
+	head -c "$size" "$dev" > "$STAGE/$ISO_NAME" && verify_checksum
+}
+
+if ! copy_from_live_medium; then
+	rm -f "$STAGE/$ISO_NAME"
+	echo "Downloading $ISO_NAME"
+	curl "${CURL_OPTS[@]}" -C - --progress-bar -o "$STAGE/$ISO_NAME" "$MIRROR/$ISO_NAME" || die "Couldn't download $ISO_NAME"
+fi
+curl "${CURL_OPTS[@]}" -sS -o "$STAGE/$ISO_NAME.sig" "$MIRROR/$ISO_NAME.sig" || die "Couldn't download $ISO_NAME.sig"
 
 echo "Verifying checksum"
-echo "$ISO_SHA  $STAGE/$ISO_NAME" | sha256sum -c - || die "Checksum mismatch, keeping the existing ISO"
+verify_checksum || die "Checksum mismatch, keeping the existing ISO"
 echo "Verifying signature"
 pacman-key -v "$STAGE/$ISO_NAME.sig" || die "Signature verification failed, keeping the existing ISO"
 
