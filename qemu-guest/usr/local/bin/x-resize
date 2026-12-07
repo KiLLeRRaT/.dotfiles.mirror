@@ -1,0 +1,17 @@
+#!/bin/bash
+# RUN BY UDEV (/etc/udev/rules.d/50-x-resize.rules) WHEN A QEMU virtio-gpu DISPLAY CHANGES, E.G. THE virt-manager
+# WINDOW WAS RESIZED WITH "AUTO RESIZE VM WITH WINDOW" ON. THE HOST SENDS THE NEW SIZE AS THE PREFERRED MODE, BUT
+# ONLY GNOME/KDE APPLY IT THEMSELVES, SO APPLY IT FOR EVERY X SESSION (i3 ETC.).
+# INSTALL: cd ~/.dotfiles && sudo stow -t / qemu-guest && sudo udevadm control --reload
+
+for session in $(loginctl list-sessions --no-legend | awk '{print $1}'); do
+	[ "$(loginctl show-session "$session" -p Type --value)" == "x11" ] || continue
+	display=$(loginctl show-session "$session" -p Display --value)
+	user=$(loginctl show-session "$session" -p Name --value)
+	[ -n "$display" ] && [ -n "$user" ] || continue
+	home=$(getent passwd "$user" | cut -d: -f6)
+	xr() { runuser -u "$user" -- env DISPLAY="$display" XAUTHORITY="$home/.Xauthority" xrandr "$@"; }
+	for output in $(xr | awk '/ connected/ {print $1}'); do
+		xr --output "$output" --auto
+	done
+done

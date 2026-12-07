@@ -1,0 +1,2 @@
+# QEMU GUESTS: APPLY THE HOST'S WINDOW SIZE WHEN THE virtio-gpu DISPLAY CHANGES, SEE /usr/local/bin/x-resize
+ACTION=="change", SUBSYSTEM=="drm", KERNEL=="card[0-9]*", RUN+="/usr/local/bin/x-resize"
