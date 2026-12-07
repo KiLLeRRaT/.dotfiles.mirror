@@ -1,25 +1,35 @@
 #!/bin/bash
+# DOWNLOADS JUST THE install-arch2 SCRIPTS INTO THE CURRENT DIRECTORY, SO A FRESH ARCH ISO BOOT DOESN'T NEED THE
+# WHOLE REPO. USAGE: curl -fsSLO <url of this file> && bash install-arch2-bootstrap.sh
 set -e
+
+BASE_URL="https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles.mirror/refs/heads/master/install"
+FILES=(
+	install-arch2.run.sh
+	install-arch2.variables.sh
+	install-arch2.10-partition.sh
+	install-arch2.20-mount.sh
+	install-arch2.30-install.sh
+	install-arch2.50-arch-chroot.sh
+	install-arch2.90-umount.sh
+	update-archiso.sh
+	snapper-restore-root.sh
+	efi-boot-entries.sh
+	mount-install-env.sh
+	umount-install-env.sh
+	rescue-arch.sh
+)
 
 # THE ARCH ISO'S COPY-ON-WRITE OVERLAY DEFAULTS TO 256M, WHICH FILLS UP WHEN CLONING AND INSTALLING TOOLS
 if mountpoint -q /run/archiso/cowspace; then
 	mount -o remount,size=512M /run/archiso/cowspace
 fi
 
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/install-arch2.10-partition.sh?$(date +%s)"
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/install-arch2.20-mount.sh?$(date +%s)"
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/install-arch2.30-install.sh?$(date +%s)"
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/install-arch2.50-arch-chroot.sh?$(date +%s)"
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/install-arch2.90-umount.sh?$(date +%s)"
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/install-arch2.variables.sh?$(date +%s)"
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/install-arch2.run.sh?$(date +%s)"
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/update-archiso.sh?$(date +%s)"
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/snapper-restore-root.sh?$(date +%s)"
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/efi-boot-entries.sh?$(date +%s)"
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/mount-install-env.sh?$(date +%s)"
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/umount-install-env.sh?$(date +%s)"
-curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/rescue-arch.sh?$(date +%s)"
+for file in "${FILES[@]}"; do
+	echo "Downloading $file"
+	# -f: FAIL ON A 404 INSTEAD OF SAVING THE ERROR PAGE AS A SCRIPT. THE QUERY STRING DODGES CACHED COPIES
+	curl -fsSL -H 'Cache-Control: no-cache, no-store' -o "$file" "$BASE_URL/$file?$(date +%s)"
+	chmod u+x "$file"
+done
 
-chmod u+x *.sh
-echo "Done"
-
+echo "Done. Start the install with: ./install-arch2.run.sh"
