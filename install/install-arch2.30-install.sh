@@ -120,6 +120,7 @@ pacstrap -K /mnt base linux linux-lts linux-firmware \
 	tmux \
 	tokei \
 	tree \
+	tree-sitter-cli \
 	ttf-cascadia-code-nerd \
 	udisks2 udisks2-btrfs udiskie \
 	ufw \
