@@ -84,48 +84,19 @@ arch-chroot2() {
 
 # A BROKEN AUR PACKAGE (E.G. A STALE CHECKSUM UPSTREAM) SHOULDN'T STOP THE WHOLE INSTALL: FAILURES ARE
 # COLLECTED AND LISTED AT THE END. ALREADY INSTALLED PACKAGES ARE SKIPPED SO RE-RUNS DON'T REBUILD EVERYTHING
-# (yay -Syu HANDLES UPDATES LATER).
+# (yay -Syu HANDLES UPDATES LATER). yay RESOLVES AUR AND REPO DEPENDENCIES ITSELF, USING sudo, WHICH THE
+# TEMPORARY NOPASSWD RULE BELOW ALLOWS WITHOUT PROMPTING.
 FAILED_AUR=()
 installAurPackage() {
 	if arch-chroot /mnt pacman -Qq | grep -qx "$1"; then
 		echo "$1 is already installed, skipping"
 		return 0
 	fi
-	arch-chroot2 /bin/bash -l -- <<- EOF
-		cd /home/$USERNAME/source-aur
-		echo "Installing $1"
-		if [ ! -d $1 ]; then
-			git clone https://aur.archlinux.org/$1.git
-		else
-			git -C $1 pull
-		fi
-	EOF
-	# makepkg RUNS AS THE USER WITHOUT sudo, SO INSTALL THE PACKAGE'S OFFICIAL-REPO depends/makedepends AS ROOT
-	# FIRST. AUR-ONLY DEPENDENCIES STILL NEED THEIR OWN installAurPackage CALL BEFORE THIS ONE.
-	local srcinfo=/mnt/home/$USERNAME/source-aur/$1/.SRCINFO
-	if [ -f "$srcinfo" ]; then
-		local dep repo_deps=()
-		for dep in $(sed -n 's/^\s*\(make\)\?depends = //p' "$srcinfo" | sed 's/[<>=].*//' | sort -u); do
-			arch-chroot /mnt pacman -Si "$dep" &> /dev/null && repo_deps+=("$dep")
-		done
-		if [ ${#repo_deps[@]} -gt 0 ]; then
-			arch-chroot /mnt pacman -S --noconfirm --needed --asdeps "${repo_deps[@]}" || true
-		fi
-	fi
+	echo "Installing $1"
 	# A FAILED BUILD MUSTN'T TRIP set -e, IT'S RECORDED IN FAILED_AUR INSTEAD
-	if ! arch-chroot2 /bin/bash -l -- <<- EOF
-		cd /home/$USERNAME/source-aur/$1
-		rm -f *.pkg.tar.*
-		makepkg
-	EOF
-	then
-		echo -e "\033[31mAUR package $1 failed to build, continuing without it${RESET}"
-		FAILED_AUR+=("$1")
-		return 0
-	fi
-	echo "Done building $1, installing now..."
-	if ! arch-chroot /mnt /bin/bash -c "pacman --noconfirm --needed -U /home/$USERNAME/source-aur/$1/*.pkg.*"; then
-		echo -e "\033[31mAUR package $1 failed to install, continuing without it${RESET}"
+	if ! arch-chroot2 yay -S --noconfirm --needed --answerclean None --answerdiff None --answeredit None \
+		--removemake --cleanafter "$1"; then
+		echo -e "\033[31mAUR package $1 failed, continuing without it${RESET}"
 		FAILED_AUR+=("$1")
 	fi
 }
@@ -197,7 +168,26 @@ echo -e "${GREEN}----------------------------------------${RESET}"
 echo -e "${GREEN}Installing AUR Packages${RESET}"
 echo -e "${GREEN}----------------------------------------${RESET}"
 
-arch-chroot2 mkdir -p /home/$USERNAME/source-aur
+# yay NEEDS sudo FOR pacman, SO LET THE USER USE IT WITHOUT A PASSWORD UNTIL THIS SCRIPT EXITS (EVEN ON FAILURE)
+SUDOERS_TMP=/mnt/etc/sudoers.d/99-install-arch2-nopasswd
+echo "$USERNAME ALL=(ALL:ALL) NOPASSWD: ALL" > $SUDOERS_TMP
+chmod 440 $SUDOERS_TMP
+trap 'rm -f $SUDOERS_TMP' EXIT
+
+# BOOTSTRAP yay ITSELF WITH makepkg, EVERYTHING ELSE GOES THROUGH yay
+if ! arch-chroot /mnt pacman -Qq | grep -qx yay-bin; then
+	echo -e "${GREEN}Bootstrapping yay${RESET}"
+	arch-chroot2 /bin/bash -l -- <<- EOF
+		set -e
+		rm -rf /tmp/yay-bin
+		git clone https://aur.archlinux.org/yay-bin.git /tmp/yay-bin
+		cd /tmp/yay-bin
+		makepkg -si --noconfirm
+		rm -rf /tmp/yay-bin
+	EOF
+fi
+arch-chroot2 yay -Y --gendb
+arch-chroot2 yay -Y --devel --save
 
 installAurPackage xautolock
 installAurPackage oh-my-posh-bin
@@ -265,10 +255,7 @@ arch-chroot /mnt pacman -Sy --noconfirm --needed imagemagick i3-wm
 installAurPackage i3exit
 installAurPackage betterlockscreen
 
-installAurPackage yay-bin
-arch-chroot2 yay -Y --gendb
-arch-chroot2 yay -Syu --devel
-arch-chroot2 yay -Y --devel --save
+arch-chroot2 yay -Syu --devel --noconfirm --answerclean None --answerdiff None --answeredit None
 
 arch-chroot2 /bin/bash -l -- <<- EOF
 	betterlockscreen -u ~/.dotfiles/images
