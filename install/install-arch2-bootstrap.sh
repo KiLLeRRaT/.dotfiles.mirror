@@ -15,6 +15,7 @@ curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.
 curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/install-arch2.run.sh?$(date +%s)"
 curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/update-archiso.sh?$(date +%s)"
 curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/snapper-restore-root.sh?$(date +%s)"
+curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/efi-boot-entries.sh?$(date +%s)"
 curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/mount-install-env.sh?$(date +%s)"
 curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/umount-install-env.sh?$(date +%s)"
 curl -H 'Cache-Control: no-cache, no-store' -LOJ "https://raw.githubusercontent.com/KiLLeRRaT/.dotfiles/refs/heads/master/install/rescue-arch.sh?$(date +%s)"

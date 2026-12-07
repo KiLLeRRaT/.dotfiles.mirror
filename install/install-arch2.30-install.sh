@@ -250,21 +250,18 @@ fi
 sed -i '/^GRUB_PRELOAD_MODULES=/{/btrfs/!s/part_gpt/btrfs part_gpt/}' /mnt/etc/default/grub
 sed -i.bak "/^GRUB_CMDLINE_LINUX=/s|\".*\"|\"cryptdevice=UUID=$DEVICE_UUID:root root=/dev/mapper/root${CRYPTKEY_PARAM}\"|" /mnt/etc/default/grub
 
-# grub-install SKIPS CREATING ITS EFI BOOT ENTRY IF ONE CALLED "GRUB" ALREADY POINTS AT \EFI\GRUB\grubx64.efi,
-# EVEN WHEN THAT ENTRY IS FOR AN OLD, NOW-DELETED PARTITION (E.G. A PREVIOUS INSTALL ON THIS MACHINE). REMOVE
-# "GRUB" ENTRIES THAT POINT AT A DIFFERENT PARTITION SO A FRESH ONE IS CREATED FOR THIS ESP.
-ESP_PARTUUID=$(blkid -s PARTUUID -o value "$DEV_BOOT")
-for bootnum in $(efibootmgr | sed -n 's/^Boot\([0-9A-Fa-f]\{4\}\)\*\{0,1\} GRUB\t.*HD([0-9]*,GPT,\([^,]*\),.*/\1 \2/p' \
-		| awk -v esp="$ESP_PARTUUID" 'tolower($2) != tolower(esp) {print $1}'); do
-	echo "Removing stale EFI boot entry Boot$bootnum (GRUB on another partition)"
-	efibootmgr -q -b "$bootnum" -B
-done
-
 if [ "$ENCRYPTED_BOOT" == "y" ]; then ESP_DIR=/efi; else ESP_DIR=/boot; fi
 arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=$ESP_DIR --bootloader-id=GRUB
-# ALSO INSTALL TO THE FALLBACK PATH \EFI\BOOT\BOOTX64.EFI, WHICH FIRMWARE BOOTS FROM ANY DISK WITHOUT AN NVRAM
-# ENTRY, SO THE DISK STILL BOOTS IF THE ENTRIES ARE STALE, WIPED OR THE DISK MOVES TO ANOTHER MACHINE.
-arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=$ESP_DIR --removable
+if [ "$ESP_CREATED" == "y" ]; then
+	# THIS ESP WAS CREATED BY 10-partition, SO IT'S OURS ALONE: ALSO INSTALL TO THE FALLBACK PATH
+	# \EFI\BOOT\BOOTX64.EFI, WHICH FIRMWARE BOOTS FROM ANY DISK EVEN WITHOUT A (VALID) NVRAM ENTRY.
+	arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=$ESP_DIR --removable
+fi
+# grub-install WON'T CREATE ITS EFI ENTRY IF ONE CALLED GRUB ALREADY POINTS AT \EFI\GRUB\grubx64.efi, EVEN
+# WHEN THAT ENTRY IS FOR A PARTITION FROM A PREVIOUS INSTALL THAT A WIPE DELETED. REVIEW THE ENTRIES
+# INTERACTIVELY: CREATE/REMOVE/REORDER, NOTHING CHANGES WITHOUT ASKING.
+echo -e "${GREEN}Review EFI boot entries${RESET}"
+./efi-boot-entries.sh --esp-dev "$DEV_BOOT"
 
 if [ "$CONFIGURE_ARCHISO_BOOT" == "y" ]; then
 	# DOWNLOADS + VERIFIES THE LATEST VERSIONED ISO ONTO THE ESP AND INSTALLS /etc/grub.d/45_archiso.

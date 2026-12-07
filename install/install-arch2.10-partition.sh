@@ -35,6 +35,7 @@ if ! grep -q '^DEV_ROOT=' variables 2> /dev/null; then
 		mkfs.fat -F 32 -n EFI "$DEV_BOOT"
 		echo "DEV_BOOT=\"$DEV_BOOT\"" >> variables
 		echo "DEV_ROOT=\"$DEV_ROOT\"" >> variables
+		echo "ESP_CREATED=\"y\"" >> variables
 		lsblk -o NAME,SIZE,FSTYPE,PARTTYPENAME,PARTLABEL "$DISK"
 	else
 		echo "Keeping the existing partitions on $DISK, pick the EFI and root partitions next."

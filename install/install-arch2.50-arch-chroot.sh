@@ -271,6 +271,8 @@ ln -sf /home/$USERNAME/.dotfiles/scripts/dmenu_recency /mnt/usr/local/bin/dmenu_
 ln -sf /home/$USERNAME/.dotfiles/install/snapper-restore-root.sh /mnt/usr/local/bin/snapper-restore-root
 # REFRESH THE ARCH ISO ON THE EFI PARTITION FOR THE GRUB "Arch Linux ISO" ENTRY
 ln -sf /home/$USERNAME/.dotfiles/install/update-archiso.sh /mnt/usr/local/bin/update-archiso
+# REVIEW/FIX THE FIRMWARE BOOT ENTRIES FOR GRUB
+ln -sf /home/$USERNAME/.dotfiles/install/efi-boot-entries.sh /mnt/usr/local/bin/efi-boot-entries
 
 
 if [ "$CONFIGURE_CLEVIS" == "y" ]; then
