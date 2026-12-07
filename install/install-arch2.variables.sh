@@ -43,7 +43,40 @@ GET_VAR() {
 	# Display the variable's value
 	echo "${!var_name}"
 }
-# EXAMPLES: 
+
+# Ask a yes/no question with a default, e.g. "Install X? [Y/n]". Enter accepts the default.
+# Stores "y" or "n" in the variables file like GET_VAR, so later scripts don't ask again.
+# Usage: echo "VAR=$(GET_YN VAR <y|n> "Description of what answering yes does?")"
+GET_YN() {
+	local var_name="$1"
+	local default="$2"
+	local description="$3"
+	local variables_file="variables"
+	local hint answer
+
+	if [[ -z "${!var_name}" ]] && grep -q "^${var_name}=" "$variables_file" 2>/dev/null; then
+		source "$variables_file"
+	fi
+
+	if [[ -z "${!var_name}" ]]; then
+		if [ "$default" == "y" ]; then hint="[Y/n]"; else hint="[y/N]"; fi
+		while true; do
+			# read -p writes the prompt to stderr, so it shows even inside $(...)
+			read -r -p "$description $hint " answer
+			answer="${answer:-$default}"
+			case "${answer,,}" in
+				y|yes) answer=y; break ;;
+				n|no) answer=n; break ;;
+				*) echo "Please answer y or n." >&2 ;;
+			esac
+		done
+		declare -g "$var_name"="$answer"
+		echo "$var_name=\"$answer\"" >> "$variables_file"
+	fi
+
+	echo "${!var_name}"
+}
+# EXAMPLES:
 # echo "Age: $(GET_VAR AGE)"
 # echo "DEV_BOOT="$(GET_VAR DEV_BOOT '/dev/$(lsblk --list | fzf --prompt="Please select DEV_BOOT: " | cut -d" " -f1)')
 

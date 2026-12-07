@@ -12,8 +12,42 @@ source install-arch2.variables.sh
 
 echo "NEW_HOSTNAME=$(GET_VAR NEW_HOSTNAME)"
 echo "USERNAME=$(GET_VAR USERNAME)"
-echo "CONFIGURE_PACMAN_HOOKS=$(GET_VAR CONFIGURE_PACMAN_HOOKS)"
+echo "CONFIGURE_PACMAN_HOOKS=$(GET_YN CONFIGURE_PACMAN_HOOKS y "Install the pacman hooks from ~/.dotfiles/pacman/hooks into /etc/pacman.d/hooks?")"
+echo "ENCRYPTED_BOOT=$(GET_YN ENCRYPTED_BOOT n "Encrypt /boot? GRUB will ask for the LUKS password. Choose N for clevis/Tang network unlock.")"
+
+# CLEVIS/TANG NETWORK UNLOCK, ONLY MAKES SENSE WITH AN UNENCRYPTED /boot (GRUB WOULD PROMPT ANYWAY)
+if [ "$ENCRYPTED_BOOT" != "y" ]; then
+	echo "CONFIGURE_CLEVIS=$(GET_YN CONFIGURE_CLEVIS y "Unlock root automatically at boot using clevis/Tang network servers? The LUKS password still works as a fallback.")"
+	if [ "$CONFIGURE_CLEVIS" == "y" ]; then
+		echo "DEV_ROOT=$(GET_VAR DEV_ROOT '/dev/$(lsblk --list | fzf --header-lines=1 --prompt="Please select DEV_ROOT: " | cut -d" " -f1)')"
+		echo "LUKS_PASSWORD=$(GET_VAR LUKS_PASSWORD)"
+		# COMMA SEPARATED, NO SPACES, SO IT SURVIVES GET_VAR'S eval
+		echo "TANG_URLS=$(GET_VAR TANG_URLS '$(printf "%s\n" http://tang-1.maclaurin.gouws.org:1234 http://tang-1.rudie.gouws.org:1234 http://tang-1.gouws.org:1234 http://sierrafoxtrot.gouws.org:1234 | fzf --multi --prompt="Tang servers, TAB to select multiple: " | paste -sd,)')"
+		TANG_COUNT=$(echo "$TANG_URLS" | tr ',' '\n' | grep -c .)
+		echo "How many of the $TANG_COUNT Tang servers must respond to unlock at boot? (1-$TANG_COUNT)"
+		echo "TANG_THRESHOLD=$(GET_VAR TANG_THRESHOLD)"
+		echo "CLEVIS_IFACE=$(GET_VAR CLEVIS_IFACE '$(printf "%s\n" eth0 wlan0 | fzf --prompt="Initramfs network interface for clevis: ")')"
+		if [ "$CLEVIS_IFACE" == "wlan0" ]; then
+			echo "CLEVIS_WIFI_SSID=$(GET_VAR CLEVIS_WIFI_SSID)"
+			echo "CLEVIS_WIFI_PASSWORD=$(GET_VAR CLEVIS_WIFI_PASSWORD)"
+		fi
+	fi
+fi
 source ./variables
+
+if [ "$CONFIGURE_CLEVIS" == "y" ]; then
+	if [ -z "$TANG_URLS" ] || ! [[ "$TANG_THRESHOLD" =~ ^[0-9]+$ ]] || [ "$TANG_THRESHOLD" -lt 1 ] || [ "$TANG_THRESHOLD" -gt "$TANG_COUNT" ]; then
+		echo -e "\033[31mInvalid clevis config: TANG_URLS='$TANG_URLS' TANG_THRESHOLD='$TANG_THRESHOLD' (must be 1-$TANG_COUNT). Fix ./variables and re-run.${RESET}"
+		exit 1
+	fi
+	for url in ${TANG_URLS//,/ }; do
+		if curl -sf --max-time 5 "$url/adv" > /dev/null; then
+			echo -e "${GREEN}Tang reachable: $url${RESET}"
+		else
+			echo -e "\033[31mTang NOT reachable: $url${RESET}"
+		fi
+	done
+fi
 
 echo -e "${GREEN}Press any key to start installation...${RESET}"
 read -n1
@@ -24,7 +58,8 @@ arch-chroot2() {
 		HOME=/home/$USERNAME \
 		USER=$USERNAME \
 		HOST=$NEW_HOSTNAME \
-		$@
+		PATH=/usr/local/sbin:/usr/local/bin:/usr/bin \
+		"$@"
 }
 
 installAurPackage() {
@@ -172,6 +207,49 @@ EOF
 
 # arch-chroot /mnt ln -s /home/$USERNAME/.dotfiles/scripts/dmenu_recency /usr/local/bin/dmenu_recency
 ln -s /home/$USERNAME/.dotfiles/scripts/dmenu_recency /mnt/usr/local/bin/dmenu_recency
+
+
+if [ "$CONFIGURE_CLEVIS" == "y" ]; then
+	echo -e "${GREEN}----------------------------------------${RESET}"
+	echo -e "${GREEN}Configuring Clevis/Tang unlock on $CLEVIS_IFACE${RESET}"
+	echo -e "${GREEN}----------------------------------------${RESET}"
+	# SEE: ~/notes/neorg/work/computers/linux.norg -> "Unlocking using Tang/Clevis" -> Arch
+
+	arch-chroot /mnt pacman -Sy --noconfirm --needed clevis mkinitcpio-netconf
+	installAurPackage mkinitcpio-clevis-hook
+
+	CLEVIS_HOOKS="netconf dns clevis"
+	if [ "$CLEVIS_IFACE" == "wlan0" ]; then
+		arch-chroot /mnt pacman -Sy --noconfirm --needed wpa_supplicant
+		installAurPackage mkinitcpio-wifi
+		mkdir -p /mnt/etc/wpa_supplicant
+		arch-chroot /mnt wpa_passphrase "$CLEVIS_WIFI_SSID" "$CLEVIS_WIFI_PASSWORD" > /mnt/etc/wpa_supplicant/initcpio.conf
+		chmod 400 /mnt/etc/wpa_supplicant/initcpio.conf
+		CLEVIS_HOOKS="wifi $CLEVIS_HOOKS"
+	fi
+
+	echo -e "${GREEN}Installing dns initcpio hook for $CLEVIS_IFACE${RESET}"
+	mkdir -p /mnt/etc/initcpio/hooks /mnt/etc/initcpio/install
+	cp /mnt/home/$USERNAME/.dotfiles/clevis/etc/initcpio/hooks/dns-$CLEVIS_IFACE /mnt/etc/initcpio/hooks/dns
+	cp /mnt/home/$USERNAME/.dotfiles/clevis/etc/initcpio/install/dns /mnt/etc/initcpio/install/dns
+
+	echo -e "${GREEN}Adding '$CLEVIS_HOOKS' before encrypt in mkinitcpio HOOKS${RESET}"
+	sed -i.bak-clevis "/^HOOKS=/s/ encrypt / $CLEVIS_HOOKS encrypt /" /mnt/etc/mkinitcpio.conf
+
+	echo -e "${GREEN}Adding network kernel params to GRUB${RESET}"
+	sed -i.bak-clevis "s|^GRUB_CMDLINE_LINUX=\"\(.*\)\"|GRUB_CMDLINE_LINUX=\"\1 ip=:::::$CLEVIS_IFACE:dhcp netconf_timeout=10\"|" /mnt/etc/default/grub
+
+	# BUILD: {"t":N,"pins":{"tang":[{"url":"..."},...]}}
+	TANG_PINS=$(echo "$TANG_URLS" | tr ',' '\n' | sed 's|.*|{"url":"&"}|' | paste -sd,)
+	CLEVIS_CONFIG="{\"t\":$TANG_THRESHOLD,\"pins\":{\"tang\":[$TANG_PINS]}}"
+	echo -e "${GREEN}Binding $DEV_ROOT with: $CLEVIS_CONFIG${RESET}"
+	echo -e "${GREEN}Verify each Tang key thumbprint before trusting it${RESET}"
+	echo -n "$LUKS_PASSWORD" | arch-chroot /mnt clevis luks bind -k - -d "$DEV_ROOT" sss "$CLEVIS_CONFIG"
+	arch-chroot /mnt clevis luks list -d "$DEV_ROOT"
+
+	arch-chroot /mnt mkinitcpio -P
+	arch-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg
+fi
 
 
 

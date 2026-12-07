@@ -22,13 +22,13 @@ echo ""
 echo "DEVICE_UUID="$(GET_VAR DEVICE_UUID '$(blkid | fzf --prompt="Please select the DEV_ROOT device for cryptsetup: " | sed -E "s/^.*UUID=\"(.{36})\" .*$/\1/")')
 echo ""
 echo "LUKS_PASSWORD=$(GET_VAR LUKS_PASSWORD)"
-echo "ENCRYPTED_BOOT=$(GET_VAR ENCRYPTED_BOOT)"
+echo "ENCRYPTED_BOOT=$(GET_YN ENCRYPTED_BOOT n "Encrypt /boot? GRUB will ask for the LUKS password. Choose N for clevis/Tang network unlock.")"
 echo "NEW_HOSTNAME=$(GET_VAR NEW_HOSTNAME)"
 echo "ROOT_PASSWORD=$(GET_VAR ROOT_PASSWORD)"
 echo "USERNAME=$(GET_VAR USERNAME)"
 echo "USER_PASSWORD=$(GET_VAR USER_PASSWORD)"
-echo "CONFIGURE_QEMU=$(GET_VAR CONFIGURE_QEMU)"
-echo "CONFIGURE_XORG_TAPTOCLICK=$(GET_VAR CONFIGURE_XORG_TAPTOCLICK)"
+echo "CONFIGURE_QEMU=$(GET_YN CONFIGURE_QEMU n "Install virt-manager, libvirt, QEMU and swtpm for running virtual machines?")"
+echo "CONFIGURE_XORG_TAPTOCLICK=$(GET_YN CONFIGURE_XORG_TAPTOCLICK y "Enable touchpad tap-to-click and natural two-finger scrolling in Xorg? Mainly for laptops.")"
 source ./variables
 
 echo -e "${GREEN}Press any key to start installation...${RESET}"
@@ -163,10 +163,17 @@ HOOKS=(base udev autodetect keyboard keymap modconf block encrypt filesystems fs
 EOF
 
 
-echo -e "${GREEN}Generate key for unlocking root${RESET}"
-dd bs=512 count=4 if=/dev/random iflag=fullblock | arch-chroot /mnt install -m 0600 /dev/stdin /etc/cryptsetup-keys.d/root.key
-echo -n "$LUKS_PASSWORD" | cryptsetup luksAddKey --key-file - $DEV_ROOT /mnt/etc/cryptsetup-keys.d/root.key
-sed -i.bak '/^FILES=/s|(.*)|(/etc/cryptsetup-keys.d/root.key)|' /mnt/etc/mkinitcpio.conf
+# ONLY EMBED A KEYFILE IN THE INITRAMFS WHEN /boot IS ENCRYPTED. GRUB THEN PROMPTS ONCE AND THE KEYFILE
+# AVOIDS A SECOND PROMPT. WITH AN UNENCRYPTED /boot THE KEYFILE WOULD SIT IN PLAINTEXT ON THE ESP AND
+# AUTO-UNLOCK ROOT, DEFEATING THE ENCRYPTION.
+CRYPTKEY_PARAM=""
+if [ "$ENCRYPTED_BOOT" == "y" ]; then
+	echo -e "${GREEN}Generate key for unlocking root${RESET}"
+	dd bs=512 count=4 if=/dev/random iflag=fullblock | arch-chroot /mnt install -m 0600 /dev/stdin /etc/cryptsetup-keys.d/root.key
+	echo -n "$LUKS_PASSWORD" | cryptsetup luksAddKey --key-file - $DEV_ROOT /mnt/etc/cryptsetup-keys.d/root.key
+	sed -i.bak '/^FILES=/s|(.*)|(/etc/cryptsetup-keys.d/root.key)|' /mnt/etc/mkinitcpio.conf
+	CRYPTKEY_PARAM=" cryptkey=rootfs:/etc/cryptsetup-keys.d/root.key"
+fi
 
 echo -e "${GREEN}Set password for root${RESET}"
 echo $ROOT_PASSWORD | arch-chroot /mnt passwd --stdin
@@ -179,7 +186,7 @@ sed -i.bak 's/# %wheel ALL=(ALL:ALL) ALL/%wheel ALL=(ALL:ALL) ALL/g' /mnt/etc/su
 echo -e "${GREEN}Configure GRUB${RESET}"
 sed -i 's/^#GRUB_ENABLE_CRYPTODISK=/GRUB_ENABLE_CRYPTODISK=/' /mnt/etc/default/grub
 sed -i '/^GRUB_PRELOAD_MODULES=/s/part_gpt/btrfs part_gpt/' /mnt/etc/default/grub
-sed -i.bak "/^GRUB_CMDLINE_LINUX=/s|\".*\"|\"cryptdevice=UUID=$DEVICE_UUID:root root=/dev/mapper/root cryptkey=rootfs:/etc/cryptsetup-keys.d/root.key\"|" /mnt/etc/default/grub
+sed -i.bak "/^GRUB_CMDLINE_LINUX=/s|\".*\"|\"cryptdevice=UUID=$DEVICE_UUID:root root=/dev/mapper/root${CRYPTKEY_PARAM}\"|" /mnt/etc/default/grub
 
 if [ "$ENCRYPTED_BOOT" == "y" ]; then
 	arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/efi --bootloader-id=GRUB
