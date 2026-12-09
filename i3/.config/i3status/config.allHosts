@@ -154,7 +154,9 @@ battery hpelitebook {
 				separator = false
 				separator_block_width = 6
 }
-# Written by battery-estimate.sh, started in the i3 config for this host
+# Written by battery-estimate.sh, started in the i3 config for this host. While
+# discharging it shows the EC's time-to-empty (/run/battery-ec, battery-ec.service),
+# falling back to a least-squares estimate from charge_now.
 read_file battery_estimate {
 				path = "/run/user/1000/battery-estimate"
 				# read_file paints its text color_good; match the battery text instead

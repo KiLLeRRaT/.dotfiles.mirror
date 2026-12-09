@@ -1,0 +1,47 @@
+#!/bin/bash
+#
+# Publish the battery's own time-to-empty and discharge rate, read straight
+# from the embedded controller (EC) RAM, for non-root consumers
+# (i3/battery-estimate.sh). Run as root by battery-ec.service, because the
+# ec_sys debugfs file is root-only.
+#
+# HP EliteBook 850 G5: the firmware's _BST reports the discharge rate as
+# unknown (0xFFFFFFFF), so BAT0/current_now returns ENODEV while discharging.
+# The EC itself still knows. Decompiled DSDT, method \_SB.PCI0.LPCB.EC0.BTST
+# reads field BPR and then overwrites it with 0xFFFFFFFF when discharging.
+#
+# EC RAM offsets (OperationRegion ECRM, all 16-bit little-endian):
+#   143 (0x8F) BRTE  battery's averaged time-to-empty, minutes
+#   157 (0x9D) BPR   present rate, mA (firmware treats only 400..6500 as valid)
+#   175 (0xAF) BATF  battery's averaged time-to-full, minutes (65535 when not charging)
+# These offsets come from THIS BIOS's DSDT and may move after a BIOS update:
+# re-check them in the DSDT (method BTST and the ECRM field list) afterwards.
+#
+# Output (raw integers, world-readable, atomically replaced), every INTERVAL s:
+#   /run/battery-ec/time-to-empty-min   (65535 when not discharging: invalid)
+#   /run/battery-ec/time-to-full-min    (65535 when not charging: invalid)
+#   /run/battery-ec/rate-ma
+
+IO=/sys/kernel/debug/ec/ec0/io
+OUT=${OUT:-/run/battery-ec}
+INTERVAL=${INTERVAL:-20}
+
+if [ ! -r "$IO" ]; then
+	echo "battery-ec-reader: $IO missing (is ec_sys loaded?)" >&2
+	exit 1
+fi
+
+# write_file NAME VALUE: temp file + rename so readers never see a partial value
+write_file() {
+	printf '%s\n' "$2" > "$OUT/$1.tmp" && chmod 0644 "$OUT/$1.tmp" && mv -f "$OUT/$1.tmp" "$OUT/$1"
+}
+
+while true; do
+	tte=$(od -An -tu2 -j 143 -N 2 "$IO") || exit 1
+	rate=$(od -An -tu2 -j 157 -N 2 "$IO") || exit 1
+	ttf=$(od -An -tu2 -j 175 -N 2 "$IO") || exit 1
+	write_file time-to-empty-min "${tte// /}"
+	write_file time-to-full-min "${ttf// /}"
+	write_file rate-ma "${rate// /}"
+	sleep "$INTERVAL"
+done

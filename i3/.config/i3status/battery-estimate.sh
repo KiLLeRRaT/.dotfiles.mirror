@@ -5,9 +5,22 @@
 # e.g. HP EliteBook 850 G5: BAT0 has charge_now, but current_now returns ENODEV
 # and there's no power_now.
 #
-# Every INTERVAL seconds it samples charge_now and fits a least-squares line
-# over the last WINDOW seconds to get the rate. It writes "HH:MM" (or nothing
-# while there isn't enough data) to $XDG_RUNTIME_DIR/battery-estimate, which
+# While discharging, the preferred source is the battery's own averaged
+# time-to-empty (minutes) from the embedded controller, published by
+# battery-ec.service in $EC_TTE (/run/battery-ec/time-to-empty-min). It is used
+# only if the file is younger than EC_MAX_AGE seconds and holds 1..5999.
+#
+# While charging, the order is: the EC's time-to-full in $EC_TTF
+# (/run/battery-ec/time-to-full-min, same validity rules); else
+# (full - now) / rate from the kernel's current_now (power_now for energy_*
+# batteries), which this firmware only reports while charging; else the
+# regression below.
+#
+# Otherwise (no EC file, stale or invalid value) every INTERVAL
+# seconds it samples charge_now and fits a least-squares line over the last
+# WINDOW seconds to get the rate. Sampling continues even while the EC value is
+# used, so this fallback is always warm. It writes "HH:MM" (or nothing while
+# there isn't enough data) to $XDG_RUNTIME_DIR/battery-estimate, which
 # i3status shows with a read_file block. The runtime dir is tmpfs, so the
 # 20-second writes never touch the SSD.
 #
@@ -23,6 +36,9 @@ OUT="$RUNTIME/battery-estimate"
 INTERVAL=${INTERVAL:-20}   # seconds between samples (charge_now updates every ~25s)
 WINDOW=${WINDOW:-600}      # seconds of history used for the rate
 MIN_SPAN=${MIN_SPAN:-120}  # seconds of history needed before showing an estimate
+EC_TTE=${EC_TTE:-/run/battery-ec/time-to-empty-min}  # EC time-to-empty, minutes
+EC_TTF=${EC_TTF:-/run/battery-ec/time-to-full-min}   # EC time-to-full, minutes
+EC_MAX_AGE=${EC_MAX_AGE:-60}  # seconds before the EC file counts as stale
 
 if [ ! -r "$BAT/charge_now" ] && [ ! -r "$BAT/energy_now" ]; then
 	echo "battery-estimate: no readable charge_now/energy_now in '$BAT'" >&2
@@ -33,12 +49,32 @@ exec 9> "$RUNTIME/battery-estimate.lock"
 flock -n 9 || exit 0
 
 # energy_* (µWh) on some laptops, charge_* (µAh) on others; the maths is the same
-if [ -r "$BAT/charge_now" ]; then NOW=charge_now FULL=charge_full; else NOW=energy_now FULL=energy_full; fi
+if [ -r "$BAT/charge_now" ]; then
+	NOW=charge_now FULL=charge_full RATE=current_now
+else
+	NOW=energy_now FULL=energy_full RATE=power_now
+fi
+
+# ec_minutes FILE: sets ec_min and succeeds if FILE is fresh and holds 1..5999
+ec_minutes() {
+	local mtime
+	[ -r "$1" ] && mtime=$(stat -c %Y "$1" 2>/dev/null) && (( t - mtime <= EC_MAX_AGE )) \
+		&& ec_min=$(<"$1") && [[ $ec_min =~ ^[0-9]+$ ]] \
+		&& (( 10#$ec_min >= 1 && 10#$ec_min <= 5999 )) && ec_min=$((10#$ec_min))
+}
+
+# format_minutes MIN: sets estimate to HH:MM
+format_minutes() {
+	printf -v estimate '%02d:%02d' $(( $1 / 60 )) $(( $1 % 60 ))
+}
 
 write() {
 	printf '%s' "$1" > "$OUT.tmp" && mv -f "$OUT.tmp" "$OUT"
 }
-trap 'rm -f "$OUT" "$OUT.tmp"; exit 0' INT TERM
+# The loop sleeps in the background and waits, so the trap runs immediately
+# instead of after the foreground sleep ends (which would hold the lock).
+sleep_pid=""
+trap 'kill "$sleep_pid" 2>/dev/null; rm -f "$OUT" "$OUT.tmp"; exit 0' INT TERM
 
 samples=()   # "epoch charge" pairs, oldest first
 last_status=""
@@ -91,7 +127,30 @@ while true; do
 				printf "%02d:%02d", int(mins / 60), mins % 60
 			}')
 	fi
+
+	# Prefer the EC's own figure when it is fresh and plausible
+	case "$status" in
+		Discharging)
+			if ec_minutes "$EC_TTE"; then format_minutes "$ec_min"; fi
+			;;
+		Charging)
+			if ec_minutes "$EC_TTF"; then
+				format_minutes "$ec_min"
+			else
+				# The kernel rate is readable only while charging (ENODEV otherwise)
+				rate=""
+				{ read -r rate < "$BAT/$RATE"; } 2>/dev/null
+				if [[ $rate =~ ^[0-9]+$ ]] && (( rate > 0 )); then
+					mins=$(( ((full - now) * 60 + rate / 2) / rate ))
+					if (( mins >= 1 && mins <= 5999 )); then format_minutes "$mins"; fi
+				fi
+			fi
+			;;
+	esac
 	write "$estimate"
 
-	sleep "$INTERVAL"
+	# 9>&- : the sleep must not inherit the lock, or it outlives a SIGKILLed instance
+	sleep "$INTERVAL" 9>&- &
+	sleep_pid=$!
+	wait "$sleep_pid"
 done

@@ -1,0 +1,17 @@
+[Unit]
+Description=Publish EC battery time-to-empty and rate to /run/battery-ec
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/modprobe ec_sys
+ExecStart=/usr/local/bin/battery-ec-reader
+Restart=on-failure
+RestartSec=30
+RuntimeDirectory=battery-ec
+RuntimeDirectoryMode=0755
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
