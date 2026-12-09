@@ -133,6 +133,53 @@ disk "/mnt/data/" {
 	prefix_type = binary
 }
 # </config>
+# <config hostname="arch-hpelitebook">
+order += "ethernet enp0s31f6"
+order += "ethernet wlp1s0"
+# order += "battery all"
+battery hpelitebook {
+				path = "/sys/class/power_supply/BAT0/uevent"
+				format = " %status %percentage"
+				format_down = "󰁹"
+				last_full_capacity = true
+				integer_battery_capacity = true
+				status_chr = ""
+				status_bat = "󱊣"
+				status_unk = ""
+				status_full = "󰁹"
+				low_threshold = 10
+				# No rate from the firmware, so %remaining is empty and a time
+				# threshold would never fire. Time comes from read_file below.
+				threshold_type = percentage
+				separator = false
+				separator_block_width = 6
+}
+# Written by battery-estimate.sh, started in the i3 config for this host
+read_file battery_estimate {
+				path = "/run/user/1000/battery-estimate"
+				# read_file paints its text color_good; match the battery text instead
+				format = "<span color='#F8F8F2'>%content</span>"
+				format_bad = ""
+}
+
+order += "battery hpelitebook"
+order += "read_file battery_estimate"
+ethernet enp0s31f6 {
+# if you use %speed, i3status requires root privileges
+				format_up = "<span color='white'> 󰈀 %ip </span>"
+				# format_up = " 󰈀 %ip %speed "
+				format_down = " 󰈀 "
+}
+ethernet wlp1s0 {
+# if you use %speed, i3status requires root privileges
+				format_up = "<span color='white'> 󰖩 %ip </span>"
+				# format_up = " 󰈀 %ip %speed "
+				format_down = " 󰖩 "
+}
+# disk "/mnt/data/" {
+				# format = "d⛁ %avail "
+# }
+# </config>
 # <config hostname="arch-t570">
 # order += "ethernet enp63s0u1u1u1"
 order += "ethernet enp0s31f6"

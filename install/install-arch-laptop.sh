@@ -13,8 +13,8 @@ echo -e "\033[32m ----------------------------------------\033[0m"
 echo -e "\033[32m Configure laptop specifics\033[0m"
 echo -e "\033[32m ----------------------------------------\033[0m"
 
-source ./scripts/functions/aur-helpers.sh
-installAurPackage laptop-mode-tools
+# TLP replaces laptop-mode-tools (they conflict)
+./install/install-tlp.sh
 
 echo -e "\033[32m ----------------------------------------\033[0m"
 echo -e "\033[32m Configure swap and hibernation\033[0m"

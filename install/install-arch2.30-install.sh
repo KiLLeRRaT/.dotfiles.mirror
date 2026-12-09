@@ -71,7 +71,17 @@ Server = http://mirror.2degrees.nz/archlinux/$repo/os/$arch
 EOF
 fi
 
-pacstrap -K /mnt base linux linux-lts linux-firmware \
+# CPU MICROCODE FOR THIS MACHINE'S CPU. grub-mkconfig (BELOW) FINDS /boot/*-ucode.img AND LOADS IT AS THE FIRST
+# INITRD, SO NO mkinitcpio microcode HOOK IS NEEDED. VMs CAN'T LOAD MICROCODE (THE HOST DOES IT), SO SKIP THERE.
+UCODE_PKG=""
+if ! systemd-detect-virt -q --vm; then
+	if grep -q GenuineIntel /proc/cpuinfo; then UCODE_PKG=intel-ucode
+	elif grep -q AuthenticAMD /proc/cpuinfo; then UCODE_PKG=amd-ucode
+	fi
+fi
+echo -e "${GREEN}CPU microcode package: ${UCODE_PKG:-none}${RESET}"
+
+pacstrap -K /mnt base linux linux-lts linux-firmware $UCODE_PKG \
 	alacritty \
 	base-devel \
 	bat \

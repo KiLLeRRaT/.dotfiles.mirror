@@ -34,6 +34,9 @@ size = 16.0
 size = 16.0
 	# size: 12.0
 # </config>
+# <config hostname="arch-hpelitebook">
+size = 8.0
+# </config>
 # <config hostname="arch-t570">
 size = 7.0
 # </config>

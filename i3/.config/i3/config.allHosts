@@ -883,6 +883,33 @@ exec --no-startup-id pkill xautolock # WE don't want this on our arch VM, since 
 exec --no-startup-id pkill xautolock # WE don't want this on our arch VM, since the host will lock
 # </config>
 
+# <config hostname="arch-hpelitebook">
+font xft:SF Pro Display 11
+# FROM: https://github.com/betterlockscreen/betterlockscreen
+# exec --no-startup-id feh --randomize --bg-fill ~/.dotfiles/images/*; sleep 1; picom -b
+exec --no-startup-id cd ~/Pictures/wallpapers && feh --bg-fill --randomize -f batch4.feh; sleep 1; picom -b
+exec --no-startup-id pipewire-pulse
+exec_always --no-startup-id dunst
+# i3status battery time: this firmware reports no discharge rate (see the script)
+exec --no-startup-id ~/.config/i3status/battery-estimate.sh
+# RESTORE LAYOUTS
+exec --no-startup-id i3-msg 'workspace $ws1; append_layout ~/.config/i3/workspaces/arch-t570/ws-1.json'
+exec --no-startup-id i3-msg 'workspace $ws2; append_layout ~/.config/i3/workspaces/arch-t570/ws-2.json'
+exec --no-startup-id i3-msg 'workspace $ws4; append_layout ~/.config/i3/workspaces/arch-t570/ws-4.json'
+exec --no-startup-id i3-msg 'workspace $ws7; append_layout ~/.config/i3/workspaces/arch-t570/ws-7.json'
+exec --no-startup-id i3-msg 'workspace $ws8; append_layout ~/.config/i3/workspaces/arch-t570/ws-8.json'
+exec --no-startup-id i3-msg 'workspace $ws9; append_layout ~/.config/i3/workspaces/arch-t570/ws-9.json'
+
+exec --no-startup-id i3-msg 'workspace $ws8; exec brave --profile-directory=Default'
+exec --no-startup-id i3-msg "workspace $ws2; exec alacritty -e zsh -c 'tmux a || tmux'"
+# exec "alacritty -e tmux"
+
+# NEED A UDEV RULE TO ALLOW NON ROOT TO ADJUST BRIGHTNESS. SEE:
+# https://wiki.archlinux.org/title/Talk:Backlight#Udev_rules_for_permissions_of_brightness_doesn't_work
+bindsym XF86MonBrightnessUp exec --no-startup-id "~/.dotfiles/hosts/arch-delllatitude/set-brightness-percent.sh +5"
+bindsym XF86MonBrightnessDown exec --no-startup-id "~/.dotfiles/hosts/arch-delllatitude/set-brightness-percent.sh -5"
+# </config>
+
 # <config hostname="arch-t570">
 font xft:SF Pro Display 11
 # FROM: https://github.com/betterlockscreen/betterlockscreen
