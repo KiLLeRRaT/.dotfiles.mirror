@@ -4,7 +4,12 @@
 # Safe to re-run: it reinstalls the drop-in config and re-applies settings.
 #
 # Usage (from the repo root or anywhere):
-#   ./install/install-tlp.sh
+#   ./install/install-tlp.sh [--root DIR]
+#   --root DIR   configure a system mounted at DIR instead of / (the Arch installer uses --root /mnt).
+#                Packages and services go through arch-chroot. TLP isn't started and no status is
+#                shown, TLP starts on the first boot of that system.
+#
+# Works as root (archiso) or as a user with sudo (installed system).
 #
 # What it does:
 #   - removes power managers that conflict with TLP (laptop-mode-tools,
@@ -19,27 +24,50 @@ set -e
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+ROOT=/
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--root) ROOT="$2"; shift ;;
+		-h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		*) echo "Unknown option: $1"; exit 1 ;;
+	esac
+	shift
+done
+# Prefix for paths inside the target: empty for /, so "$PREFIX/etc" never becomes "//etc".
+PREFIX=${ROOT%/}
+[ -n "$ROOT" ] || ROOT=/
+
 green() { echo -e "\033[32m$*\033[0m"; }
 yellow() { echo -e "\033[33m$*\033[0m"; }
+
+# Run as root: directly when already root (archiso), otherwise through sudo.
+as_root() {
+	if [ "$(id -u)" -eq 0 ]; then "$@"; else sudo "$@"; fi
+}
+
+# Run inside the target system: plain on /, arch-chroot otherwise.
+in_target() {
+	if [ -z "$PREFIX" ]; then as_root "$@"; else as_root arch-chroot "$ROOT" "$@"; fi
+}
 
 green " ----------------------------------------"
 green " Install TLP"
 green " ----------------------------------------"
 
-sudo -v
+if [ "$(id -u)" -ne 0 ]; then sudo -v; fi
 
 for pkg in laptop-mode-tools power-profiles-daemon tuned tuned-ppd auto-cpufreq; do
-	if pacman -Qq "$pkg" &>/dev/null; then
+	if in_target pacman -Qq "$pkg" &>/dev/null; then
 		yellow "Removing $pkg (conflicts with TLP)"
-		sudo pacman --noconfirm -Rns "$pkg"
+		in_target pacman --noconfirm -Rns "$pkg"
 	fi
 done
 
-sudo pacman --noconfirm --needed -S tlp powertop
+in_target pacman --noconfirm --needed -S tlp powertop
 
 # Hardware video decode (Broadwell and newer use the iHD driver).
 if grep -q GenuineIntel /proc/cpuinfo; then
-	sudo pacman --noconfirm --needed -S intel-media-driver libva-utils
+	in_target pacman --noconfirm --needed -S intel-media-driver libva-utils
 fi
 
 green " ----------------------------------------"
@@ -47,15 +75,19 @@ green " Configure TLP"
 green " ----------------------------------------"
 
 for conf in "$DOTFILES_DIR"/tlp/etc/tlp.d/*.conf; do
-	echo "Installing /etc/tlp.d/$(basename "$conf")"
-	sudo install -Dm644 "$conf" "/etc/tlp.d/$(basename "$conf")"
+	echo "Installing $PREFIX/etc/tlp.d/$(basename "$conf")"
+	as_root install -Dm644 "$conf" "$PREFIX/etc/tlp.d/$(basename "$conf")"
 done
 
-sudo systemctl enable tlp.service
+in_target systemctl enable tlp.service
 # TLP manages radio state itself; systemd-rfkill would fight it.
-sudo systemctl mask systemd-rfkill.service systemd-rfkill.socket
+in_target systemctl mask systemd-rfkill.service systemd-rfkill.socket
 
-sudo tlp start
+if [ -z "$PREFIX" ]; then
+	as_root tlp start
+else
+	echo "TLP starts on the first boot of the installed system."
+fi
 
 green " ----------------------------------------"
 green " HP BIOS battery charging mode"
@@ -73,7 +105,7 @@ if [ -d "$HP_BHM" ]; then
 		echo "Battery Health Manager already set to: $current"
 	else
 		echo "Battery Health Manager: '$current' -> '$HP_BHM_WANTED'"
-		echo -n "$HP_BHM_WANTED" | sudo tee "$HP_BHM/current_value" >/dev/null
+		echo -n "$HP_BHM_WANTED" | as_root tee "$HP_BHM/current_value" >/dev/null
 		echo "Now: $(cat "$HP_BHM/current_value")"
 		yellow "Reboot for the new charging mode to take effect."
 	fi
@@ -81,10 +113,13 @@ else
 	echo "Not an HP with hp-bioscfg; skipping."
 fi
 
-green " ----------------------------------------"
-green " Status"
-green " ----------------------------------------"
+# TLP isn't running in a chroot, so there is no status to show.
+if [ -z "$PREFIX" ]; then
+	green " ----------------------------------------"
+	green " Status"
+	green " ----------------------------------------"
 
-sudo tlp-stat -s
-sudo tlp-stat --cdiff
-sudo tlp-stat -w
+	as_root tlp-stat -s
+	as_root tlp-stat --cdiff
+	as_root tlp-stat -w
+fi

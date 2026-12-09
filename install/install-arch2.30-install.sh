@@ -8,6 +8,18 @@ set -e
 
 source install-arch2.variables.sh
 
+# DEFAULT TO YES ON A NON-VM WITH A SYSTEM BATTERY. SCOPE "Device" IS A PERIPHERAL (WIRELESS MOUSE/KEYBOARD), AND
+# THE NAME ISN'T RELIABLE (BAT0, BAT1, axp288_fuel_gauge...). THE SYSFS READS CAN'T FAIL THE SCRIPT (set -e)
+LAPTOP_DEFAULT=n
+if ! systemd-detect-virt -q --vm; then
+	for ps in /sys/class/power_supply/*; do
+		[ "$(cat "$ps/type" 2> /dev/null)" == "Battery" ] || continue
+		[ "$(cat "$ps/scope" 2> /dev/null)" != "Device" ] || continue
+		LAPTOP_DEFAULT=y
+		break
+	done
+fi
+
 echo "DEV_BOOT="$(GET_VAR DEV_BOOT '/dev/$(lsblk --list | fzf --header-lines=1 --prompt="Please select DEV_BOOT (EFI partition): " | cut -d" " -f1)')
 echo ""
 echo "DEV_ROOT="$(GET_VAR DEV_ROOT '/dev/$(lsblk --list | fzf --header-lines=1 --prompt="Please select DEV_ROOT: " | cut -d" " -f1)')
@@ -19,7 +31,8 @@ echo "ROOT_PASSWORD=$(GET_VAR ROOT_PASSWORD)"
 echo "USERNAME=$(GET_VAR USERNAME)"
 echo "USER_PASSWORD=$(GET_VAR USER_PASSWORD)"
 echo "CONFIGURE_QEMU=$(GET_YN CONFIGURE_QEMU n "Install virt-manager, libvirt, QEMU and swtpm for running virtual machines?")"
-echo "CONFIGURE_XORG_TAPTOCLICK=$(GET_YN CONFIGURE_XORG_TAPTOCLICK y "Enable touchpad tap-to-click and natural two-finger scrolling in Xorg? Mainly for laptops.")"
+echo "CONFIGURE_LAPTOP=$(GET_YN CONFIGURE_LAPTOP $LAPTOP_DEFAULT "Laptop? Install TLP power saving and suspend-then-hibernate (after 6h) on lid close.")"
+echo "CONFIGURE_XORG_TAPTOCLICK=$(GET_YN CONFIGURE_XORG_TAPTOCLICK $LAPTOP_DEFAULT "Enable touchpad tap-to-click and natural two-finger scrolling in Xorg? Mainly for laptops.")"
 echo "CONFIGURE_ARCHISO_BOOT=$(GET_YN CONFIGURE_ARCHISO_BOOT y "Add an Arch Linux ISO entry to GRUB, so you can boot the installer/rescue system without a USB key? (Downloads and verifies the latest ISO from an NZ mirror onto the EFI partition)")"
 # DEFAULT TO YES WHEN THE INSTALLER ITSELF IS RUNNING IN A VM
 VM_GUEST_DEFAULT=n
@@ -384,6 +397,14 @@ Section "InputClass"
 	Option "ScrollMethod" "twofinger"
 EndSection
 EOF
+fi
+
+if [ "$CONFIGURE_LAPTOP" == "y" ]; then
+	echo -e "${GREEN}Configure laptop (TLP, suspend-then-hibernate)${RESET}"
+	./install-tlp.sh --root /mnt
+	# NO LOGIND RELOAD, THE INSTALLED SYSTEM ISN'T RUNNING
+	install -Dm644 ../systemd/etc/systemd/logind.conf.d/10-lid.conf /mnt/etc/systemd/logind.conf.d/10-lid.conf
+	install -Dm644 ../systemd/etc/systemd/sleep.conf.d/10-hibernate-delay.conf /mnt/etc/systemd/sleep.conf.d/10-hibernate-delay.conf
 fi
 
 if [ "$CONFIGURE_QEMU" == "y" ]; then
