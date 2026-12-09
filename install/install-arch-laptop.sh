@@ -43,3 +43,15 @@ popd
 # Now with swap enabled, continue the guide here:
 # https://wiki.archlinux.org/title/Power_management/Suspend_and_hibernate#Hibernation
 
+echo -e "\033[32m ----------------------------------------\033[0m"
+echo -e "\033[32m Configure lid close: suspend, then hibernate\033[0m"
+echo -e "\033[32m ----------------------------------------\033[0m"
+
+DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+sudo install -Dm644 "$DOTFILES_DIR/systemd/etc/systemd/logind.conf.d/10-lid.conf" /etc/systemd/logind.conf.d/10-lid.conf
+sudo install -Dm644 "$DOTFILES_DIR/systemd/etc/systemd/sleep.conf.d/10-hibernate-delay.conf" /etc/systemd/sleep.conf.d/10-hibernate-delay.conf
+
+# Reload logind config; do not restart it (that kills the session). sleep.conf needs no reload.
+sudo systemctl kill -s HUP systemd-logind
+
