@@ -309,6 +309,11 @@ if [ "$CONFIGURE_CLEVIS" == "y" ]; then
 		arch-chroot /mnt wpa_passphrase "$CLEVIS_WIFI_SSID" "$CLEVIS_WIFI_PASSWORD" > /mnt/etc/wpa_supplicant/initcpio.conf
 		chmod 400 /mnt/etc/wpa_supplicant/initcpio.conf
 		CLEVIS_HOOKS="wifi $CLEVIS_HOOKS"
+		# THE WIFI HOOK ADDS EVERY LOADED CFG80211 MODULE FROM lsmod. THE ISO LOADS wl, WHICH THE NEW SYSTEM LACKS
+		if lsmod | grep -q '^wl ' && ! arch-chroot /mnt pacman -Q broadcom-wl > /dev/null 2>&1 && ! arch-chroot /mnt pacman -Q broadcom-wl-dkms > /dev/null 2>&1; then
+			echo -e "${GREEN}Unloading the live ISO's wl module, the new system has no broadcom-wl and mkinitcpio would fail on it${RESET}"
+			rmmod wl || echo -e "\033[31mCould not unload wl, mkinitcpio may fail with: module not found: 'wl'${RESET}"
+		fi
 	fi
 
 	echo -e "${GREEN}Installing dns initcpio hook for $CLEVIS_IFACE${RESET}"

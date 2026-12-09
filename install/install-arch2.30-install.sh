@@ -27,6 +27,25 @@ if systemd-detect-virt -q --vm; then VM_GUEST_DEFAULT=y; fi
 echo "CONFIGURE_VM_GUEST=$(GET_YN CONFIGURE_VM_GUEST $VM_GUEST_DEFAULT "Install QEMU/KVM guest tools (guest agent, shared clipboard, auto-resize with the virt-manager window)?")"
 source ./variables
 
+# START THE ISO DOWNLOAD NOW, IT RUNS WHILE PACSTRAP DOES. IT'S STAGED IN /mnt/var/cache, SO /mnt MUST BE THE REAL
+# DISK AND NOT THE LIVE ISO'S SMALL RAM OVERLAY. setsid PUTS IT IN ITS OWN PROCESS GROUP (PID == PGID), SO THE EXIT
+# TRAP CAN KILL IT TOGETHER WITH ITS curl IF THIS SCRIPT STOPS EARLY (ERROR OR Ctrl-C).
+ARCHISO_PID=""
+ARCHISO_LOG=/tmp/install-arch2.update-archiso.log
+stop_archiso_download() {
+	if [ -n "$ARCHISO_PID" ]; then kill -- "-$ARCHISO_PID" 2> /dev/null || true; fi
+}
+trap stop_archiso_download EXIT
+if [ "$CONFIGURE_ARCHISO_BOOT" == "y" ]; then
+	if mountpoint -q /mnt; then
+		setsid ./update-archiso.sh --root /mnt --download-only > "$ARCHISO_LOG" 2>&1 &
+		ARCHISO_PID=$!
+		echo -e "${GREEN}Downloading the Arch Linux ISO in the background (log: $ARCHISO_LOG)${RESET}"
+	else
+		echo -e "\033[31m/mnt isn't a mountpoint, the Arch Linux ISO will be downloaded later instead${RESET}"
+	fi
+fi
+
 DEVICE_UUID=$(blkid -s UUID -o value "$DEV_ROOT")
 if [ -z "$DEVICE_UUID" ]; then
 	echo -e "\033[31mCould not read the LUKS UUID of $DEV_ROOT${RESET}"
@@ -271,6 +290,11 @@ echo -e "${GREEN}Review EFI boot entries${RESET}"
 if [ "$CONFIGURE_ARCHISO_BOOT" == "y" ]; then
 	# DOWNLOADS + VERIFIES THE LATEST VERSIONED ISO ONTO THE ESP AND INSTALLS /etc/grub.d/45_archiso.
 	# THE SAME SCRIPT UPDATES THE ISO LATER ON THE INSTALLED SYSTEM (update-archiso).
+	if [ -n "$ARCHISO_PID" ]; then
+		echo -e "${GREEN}Waiting for the background ISO download (log: $ARCHISO_LOG)${RESET}"
+		wait "$ARCHISO_PID" || echo -e "\033[31mBackground ISO download failed, see $ARCHISO_LOG${RESET}"
+		ARCHISO_PID=""
+	fi
 	echo -e "${GREEN}Adding the Arch Linux ISO to the EFI partition${RESET}"
 	./update-archiso.sh --root /mnt || echo -e "\033[31mArch ISO setup failed, continuing without the GRUB ISO entry${RESET}"
 fi

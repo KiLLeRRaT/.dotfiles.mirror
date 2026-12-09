@@ -1,14 +1,17 @@
 #!/bin/bash
 # Download the latest Arch Linux ISO onto the EFI partition, for the GRUB "Arch Linux ISO" boot entry.
 #
-# Usage: sudo update-archiso [--root DIR] [--force]
-#   --root DIR   work on a system mounted at DIR instead of / (the installer uses --root /mnt).
-#                grub-mkconfig is skipped, the installer runs it later.
-#   --force      download again even if the latest ISO is already there
+# Usage: sudo update-archiso [--root DIR] [--force] [--download-only]
+#   --root DIR       work on a system mounted at DIR instead of / (the installer uses --root /mnt).
+#                    grub-mkconfig is skipped, the installer runs it later.
+#   --force          download again even if the latest ISO is already there
+#   --download-only  only download and verify the ISO into DIR/var/cache/update-archiso/, leaving the ESP and
+#                    GRUB alone. The installer runs this in the background, a later normal run installs it.
 #
 # The ISO is verified against the mirror's sha256sums.txt and its PGP signature (pacman-key -v, i.e. the
 # Arch release keys in archlinux-keyring), then replaces any older ISO in <ESP>/archiso/. The GRUB script
 # /etc/grub.d/45_archiso finds whatever ISOs are there each time grub-mkconfig runs.
+# The download is staged in DIR/var/cache/update-archiso/ and a partial one is resumed by the next run.
 
 set -euo pipefail
 
@@ -19,11 +22,13 @@ RESET="\033[0m"
 
 ROOT=/
 FORCE=n
+DOWNLOAD_ONLY=n
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--root) ROOT="$2"; shift ;;
 		--force) FORCE=y ;;
-		-h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		--download-only) DOWNLOAD_ONLY=y ;;
+		-h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		*) echo "Unknown option: $1"; exit 1 ;;
 	esac
 	shift
@@ -33,16 +38,21 @@ ROOT=${ROOT%/}
 
 die() { echo -e "${RED}$*${RESET}"; exit 1; }
 
-# THE ESP IS /efi WHEN /boot IS ENCRYPTED (INSIDE ROOT), OTHERWISE IT'S /boot ITSELF
-if mountpoint -q "$ROOT/efi"; then
-	ESP=$ROOT/efi
-elif mountpoint -q "$ROOT/boot"; then
-	ESP=$ROOT/boot
-else
-	die "Can't find the EFI partition at $ROOT/efi or $ROOT/boot"
+# THE ESP IS /efi WHEN /boot IS ENCRYPTED (INSIDE ROOT), OTHERWISE IT'S /boot ITSELF. NOT NEEDED TO ONLY DOWNLOAD.
+if [ "$DOWNLOAD_ONLY" == "n" ]; then
+	if mountpoint -q "$ROOT/efi"; then
+		ESP=$ROOT/efi
+	elif mountpoint -q "$ROOT/boot"; then
+		ESP=$ROOT/boot
+	else
+		die "Can't find the EFI partition at $ROOT/efi or $ROOT/boot"
+	fi
+	[ "$(findmnt -no FSTYPE "$ESP")" == "vfat" ] || die "$ESP isn't a FAT (EFI) partition"
+	ISO_DIR=$ESP/archiso
 fi
-[ "$(findmnt -no FSTYPE "$ESP")" == "vfat" ] || die "$ESP isn't a FAT (EFI) partition"
-ISO_DIR=$ESP/archiso
+
+# curl CLOSES THE LOCK FD (9, TAKEN BELOW) SO A STRAY curl CAN'T KEEP HOLDING THE LOCK AFTER THIS SCRIPT ENDS
+curl() { command curl "$@" 9>&-; }
 
 install_grub_script() {
 	cat << 'GRUBD' > "$ROOT/etc/grub.d/45_archiso"
@@ -88,17 +98,31 @@ ISO_NAME=$(echo "$SUMS" | awk '$2 ~ /^archlinux-[0-9.]+-x86_64\.iso$/ {print $2}
 ISO_SHA=$(echo "$SUMS" | awk -v name="$ISO_NAME" '$2 == name {print $1}')
 [ -n "$ISO_NAME" ] && [ -n "$ISO_SHA" ] || die "No versioned ISO listed in sha256sums.txt"
 
-mkdir -p "$ISO_DIR"
-if [ -f "$ISO_DIR/$ISO_NAME" ] && [ "$FORCE" == "n" ]; then
-	echo -e "${GREEN}$ISO_NAME is already the latest, nothing to download${RESET}"
-	install_grub_script
-	update_grub
-	exit 0
+STAGE=$ROOT/var/cache/update-archiso
+if [ "$DOWNLOAD_ONLY" == "n" ]; then
+	mkdir -p "$ISO_DIR"
+	if [ -f "$ISO_DIR/$ISO_NAME" ] && [ "$FORCE" == "n" ]; then
+		echo -e "${GREEN}$ISO_NAME is already the latest, nothing to download${RESET}"
+		rm -f "$STAGE"/archlinux-*-x86_64.iso "$STAGE"/archlinux-*-x86_64.iso.sig
+		install_grub_script
+		update_grub
+		exit 0
+	fi
 fi
 
-# STAGE ON THE ROOT FILESYSTEM, NOT THE SMALL ESP OR A RAM-BACKED /tmp, AND VERIFY BEFORE TOUCHING THE ESP
-STAGE=$(mktemp -d "$ROOT/var/tmp/update-archiso.XXXXXX")
-trap 'rm -rf "$STAGE"' EXIT
+# STAGE ON THE ROOT FILESYSTEM, NOT THE SMALL ESP OR A RAM-BACKED /tmp, AND VERIFY BEFORE TOUCHING THE ESP.
+# A FIXED DIRECTORY (STAGE, SET ABOVE), SO A RUN CAN RESUME OR REUSE WHAT AN EARLIER (OR BACKGROUND) RUN DOWNLOADED.
+mkdir -p "$STAGE"
+# ONE INSTANCE AT A TIME ON THE STAGING DIRECTORY. THE LOCK IS RELEASED WHEN THIS SCRIPT EXITS.
+exec 9> "$STAGE/.lock"
+if ! flock -n 9; then
+	echo "Waiting for the background ISO download to finish..."
+	flock 9
+fi
+
+# THE PROGRESS BAR ONLY MAKES SENSE ON A TERMINAL, NOT IN A LOG FILE
+PROGRESS=(-sS)
+if [ -t 2 ]; then PROGRESS=(--progress-bar); fi
 
 # GIVE UP ON A STALLED TRANSFER (UNDER 1KB/s FOR 60s) AND RETRY, RESUMING WHERE IT LEFT OFF
 CURL_OPTS=(-fL --connect-timeout 20 --speed-limit 1024 --speed-time 60 --retry 10 --retry-delay 5 --retry-all-errors)
@@ -117,20 +141,29 @@ copy_from_live_medium() {
 	size=$(curl -fsSIL "${CURL_OPTS[@]}" "$MIRROR/$ISO_NAME" | tr -d '\r' | awk 'tolower($1) == "content-length:" {n=$2} END {print n}')
 	[ -n "$size" ] || return 1
 	echo "The live system is $ISO_NAME, copying it from $dev instead of downloading"
-	head -c "$size" "$dev" > "$STAGE/$ISO_NAME" && verify_checksum
+	if head -c "$size" "$dev" 9>&- > "$STAGE/$ISO_NAME" && verify_checksum; then return 0; fi
+	rm -f "$STAGE/$ISO_NAME"
+	return 1
 }
 
-if ! copy_from_live_medium; then
-	rm -f "$STAGE/$ISO_NAME"
+# REUSE A COMPLETE DOWNLOAD, ELSE COPY FROM THE LIVE MEDIUM, ELSE DOWNLOAD (RESUMING A PARTIAL FILE).
+# A FILE THAT FAILS THE CHECKSUM AFTER A FULL DOWNLOAD IS DISCARDED. A PARTIAL ONE IS KEPT FOR THE NEXT RUN.
+if [ -f "$STAGE/$ISO_NAME" ] && verify_checksum; then
+	echo "$ISO_NAME is already downloaded"
+elif ! copy_from_live_medium; then
 	echo "Downloading $ISO_NAME"
-	curl "${CURL_OPTS[@]}" -C - --progress-bar -o "$STAGE/$ISO_NAME" "$MIRROR/$ISO_NAME" || die "Couldn't download $ISO_NAME"
+	curl "${CURL_OPTS[@]}" -C - "${PROGRESS[@]}" -o "$STAGE/$ISO_NAME" "$MIRROR/$ISO_NAME" || die "Couldn't download $ISO_NAME"
+	verify_checksum || { rm -f "$STAGE/$ISO_NAME"; die "Checksum mismatch, keeping the existing ISO"; }
 fi
 curl "${CURL_OPTS[@]}" -sS -o "$STAGE/$ISO_NAME.sig" "$MIRROR/$ISO_NAME.sig" || die "Couldn't download $ISO_NAME.sig"
 
-echo "Verifying checksum"
-verify_checksum || die "Checksum mismatch, keeping the existing ISO"
 echo "Verifying signature"
 pacman-key -v "$STAGE/$ISO_NAME.sig" || die "Signature verification failed, keeping the existing ISO"
+
+if [ "$DOWNLOAD_ONLY" == "y" ]; then
+	echo -e "${GREEN}Downloaded and verified $STAGE/$ISO_NAME${RESET}"
+	exit 0
+fi
 
 # ROOM CHECK: THE NEW ISO HAS TO FIT ONCE THE OLD ONES ARE REMOVED
 NEW_KB=$(du -k "$STAGE/$ISO_NAME" | cut -f1)
@@ -145,6 +178,8 @@ rm -f "$ISO_DIR"/archlinux-*-x86_64.iso
 cp "$STAGE/$ISO_NAME" "$ISO_DIR/$ISO_NAME.part"
 mv "$ISO_DIR/$ISO_NAME.part" "$ISO_DIR/$ISO_NAME"
 echo -e "${GREEN}Installed $ISO_DIR/$ISO_NAME${RESET}"
+# DON'T LEAVE 1.4G ON THE ROOT FILESYSTEM (AND IN ITS SNAPSHOTS), INCLUDING OLDER RELEASES
+rm -f "$STAGE"/archlinux-*-x86_64.iso "$STAGE"/archlinux-*-x86_64.iso.sig
 
 install_grub_script
 update_grub
