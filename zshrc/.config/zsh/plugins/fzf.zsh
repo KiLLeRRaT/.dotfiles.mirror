@@ -53,7 +53,7 @@ fh() {
 		}' "$HISTFILE" |
 		tac |
 		awk -F'\t' '!seen[$2]++' |
-		fzf --exact --select-1 --no-sort --query "$1" \
+		fzf --exact --select-1 --no-sort --query "$*" \
 			--delimiter=$'\t' \
 			--nth=2
 	)
