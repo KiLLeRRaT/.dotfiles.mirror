@@ -144,6 +144,7 @@ arch-chroot /mnt pacman --noconfirm --needed -Syu \
 	btop \
 	btrfs-progs \
 	curl \
+	dconf `# system dark-mode defaults, see dconf/ stow package` \
 	dhcpcd \
 	dmenu \
 	docker docker-compose docker-scan \

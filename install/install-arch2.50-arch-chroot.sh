@@ -150,6 +150,9 @@ fi
 arch-chroot -u $USERNAME /mnt /bin/bash -c "cd /home/$USERNAME/.dotfiles/hosts/$XINITRC_HOST && stow -t /home/$USERNAME xinitrc"
 # arch-chroot /mnt mv /etc/lightdm/lightdm-gtk-greeter.conf{,.bak}
 arch-chroot /mnt /bin/bash -c "cd /home/$USERNAME/.dotfiles && stow -t / lightdm"
+# SYSTEM-WIDE DCONF DEFAULTS (DARK MODE FOR GTK/PORTAL APPS), COMPILED INTO /etc/dconf/db/local
+arch-chroot /mnt /bin/bash -c "cd /home/$USERNAME/.dotfiles && stow -t / dconf"
+arch-chroot /mnt dconf update
 if [ "$CONFIGURE_VM_GUEST" == "y" ]; then
 	# AUTO-RESIZE WITH THE virt-manager WINDOW, SEE qemu-guest/usr/local/bin/x-resize
 	arch-chroot /mnt /bin/bash -c "cd /home/$USERNAME/.dotfiles && stow -t / qemu-guest"
