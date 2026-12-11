@@ -161,7 +161,10 @@ fi
 
 mkdir -p /mnt/usr/share/backgrounds/$USERNAME
 arch-chroot /mnt /bin/bash -c "cd /home/$USERNAME/.dotfiles && stow -t /usr/share/backgrounds/$USERNAME images"
-arch-chroot -u $USERNAME /mnt /bin/bash -c "cd /home/$USERNAME/.dotfiles && stow alacritty dmenurc dosbox dunst flameshot fonts gitconfig gtk-2.0 gtk-3.0 gtk-4.0 i3 nvim-lua oh-my-posh picom ranger tmux zshrc"
+arch-chroot -u $USERNAME /mnt /bin/bash -c "cd /home/$USERNAME/.dotfiles && stow alacritty dmenurc dosbox dunst flameshot fontconfig fonts gitconfig gtk-2.0 gtk-3.0 gtk-4.0 i3 nvim-lua oh-my-posh picom ranger tmux zshrc"
+# --no-folding KEEPS ~/.ssh A REAL 700 DIR WITH PER-FILE SYMLINKS, SO known_hosts/authorized_keys/config.d STAY OUT OF THE REPO
+# ssh REFUSES A GROUP/WORLD-WRITABLE CONFIG, SO 600 ON THE TARGET (PERMS FOLLOW THE SYMLINK)
+arch-chroot -u $USERNAME /mnt /bin/bash -c "install -d -m 700 /home/$USERNAME/.ssh /home/$USERNAME/.ssh/config.d && cd /home/$USERNAME/.dotfiles && stow --no-folding ssh && chmod 600 /home/$USERNAME/.dotfiles/ssh/.ssh/config"
 
 
 echo -e "${GREEN}Let's copy our gtk configs to /root, so that root has the same theme${RESET}"
