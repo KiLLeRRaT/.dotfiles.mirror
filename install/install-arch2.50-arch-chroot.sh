@@ -201,6 +201,7 @@ fi
 arch-chroot2 yay -Y --gendb
 arch-chroot2 yay -Y --devel --save
 
+installAurPackage zsh-vi-mode
 installAurPackage xautolock
 installAurPackage oh-my-posh-bin
 installAurPackage brave-bin
