@@ -594,6 +594,12 @@ mods = "Control|Shift"
 # key = "L"
 # mods = "Control|Shift"
 
+# Shift+Enter
+[[keyboard.bindings]]
+chars = "\u001B\r"
+key = "Return"
+mods = "Shift"
+
 
 # [schemes.tokyo-night.bright]
 # black = "0x444b6a"
