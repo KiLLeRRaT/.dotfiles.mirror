@@ -219,13 +219,14 @@ bindsym Ctrl+Shift+Print exec --no-startup-id "flameshot gui --raw | tesseract s
 
 bindsym $mod+Ctrl+x --release exec --no-startup-id xkill
 
-# # mnemonic: l for language
-bindsym $mod+l mode "$mode_language"
-set $mode_language (s)tart dictation, (e)nd dictation
-mode  "$mode_language" {
-		bindsym s exec --no-startup-id "notify-send --urgency=critical 'Starting dictation' && nerd-dictation begin", mode "default"
-		bindsym e exec --no-startup-id "notify-send 'Stopping dictation' && nerd-dictation end", mode "default"
-		bindsym Escape mode "default"
+# DICTATION: STARTS RECORDING STRAIGHT AWAY, THEN PICK WHAT TO DO WITH THE TEXT. mnemonic: l for language
+set $mode_dictation Dictating: (t)ype, (c)opy to clipboard, (Esc) cancel
+bindsym $mod+l exec --no-startup-id voxtype record start, mode "$mode_dictation"
+mode "$mode_dictation" {
+		bindsym t exec --no-startup-id voxtype record stop --type, mode "default"
+		bindsym Return exec --no-startup-id voxtype record stop --type, mode "default"
+		bindsym c exec --no-startup-id voxtype record stop --clipboard, mode "default"
+		bindsym Escape exec --no-startup-id voxtype record cancel, mode "default"
 }
 
 
@@ -549,6 +550,11 @@ exec --no-startup-id nm-applet
 # START THE SESSION AGENT HERE. DOES NOTHING WHERE spice-vdagent ISN'T INSTALLED (SEE CONFIGURE_VM_GUEST)
 exec --no-startup-id sh -c 'command -v spice-vdagent > /dev/null && exec spice-vdagent'
 
+# DICTATION DAEMON, DRIVEN BY $mod+l. STARTED HERE SINCE ITS SYSTEMD UNIT HANGS OFF graphical-session.target,
+# WHICH i3 DOESN'T REACH. xdotool ISN'T IN VOXTYPE'S DEFAULT DRIVERS. DOES NOTHING WHERE voxtype ISN'T INSTALLED
+set $voxtype_model base.en
+exec --no-startup-id sh -c 'command -v voxtype > /dev/null && exec voxtype -q --driver xdotool,xclip --model $voxtype_model --pause-media daemon'
+
 # exec --no-startup-id xautolock -time 10 -locker "betterlockscreen --lock blur" -corners 000-
 # exec --no-startup-id xautolock -time 10 -locker "$HOME/.dotfiles/xautolock/xautolock.sh && betterlockscreen --lock blur" -corners 000-
 # exec --no-startup-id xautolock -time 10 -locker "$HOME/.dotfiles/xautolock/xautolock.sh && betterlockscreen --lock blur"
@@ -836,6 +842,9 @@ exec --no-startup-id emote # ctrl + alt + e
 set $screenleft DP-0
 set $screenmiddle HDMI-1
 set $screenright HDMI-0
+
+# RUNS ON THE GPU HERE (voxtype setup gpu --enable), SO USE THE BIGGER MODEL
+set $voxtype_model large-v3-turbo
 
 font xft:SF Pro Display 11
 
