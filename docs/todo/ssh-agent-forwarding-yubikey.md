@@ -1,6 +1,6 @@
 # SSH agent forwarding + YubiKey when working remotely
 
-Status (2026-10-20): **Part 1 done and tested on arch-agouws.** Parts 2 and 3 are open TODOs.
+Status (2026-12-18): **Part 1 done and tested on arch-agouws.** Parts 2, 3 and 4 are open TODOs.
 
 ## Problem
 
@@ -165,6 +165,53 @@ file contents.** Keep a root shell open while testing PAM changes.
 
 **Check:** over `ssh -A`, with 1Password locked on the MacBook, `sudo -k; sudo true` should prompt
 on the MacBook and succeed. At the desk, `sudo -k; sudo true` should still use `pam_u2f` as before.
+
+## Part 4 (TODO): remove the password from PAM entirely
+
+**Goal.** Make the YubiKey the only way to authenticate. Remove the password fallback (`pam_unix`
+auth) from the PAM files, without locking Albert out when he works remotely.
+
+**Problem.** `pam_u2f` only finds a key plugged into arch-agouws itself. Neither SSH nor RustDesk
+passes a USB key through. If the password is removed, any PAM prompt raised while Albert is away
+is a dead end.
+
+| Scenario | Today | Works with no password? |
+|---|---|---|
+| SSH login | Key from the 1Password agent, no PAM password | Yes |
+| ssh, git and signing over `ssh -A` | Prompts on the laptop (Part 1) | Yes |
+| `sudo` over SSH | `pam_u2f` fails, falls back to the password | No. Needs Part 3 |
+| polkit (`pkexec`, 1Password unlock, `systemctl`) over SSH | Prompt appears on the arch-agouws screen | No |
+| polkit over RustDesk | Prompt is visible but waits for a local key | No |
+| Locked screen (lightdm or i3lock) over RustDesk | Unlocking goes through PAM and waits for a local key | **No. Easiest way to get locked out** |
+
+RustDesk's own unattended-access password doesn't go through PAM, so connecting still works. It's
+authenticating once connected that fails.
+
+**Options for the RustDesk, polkit and locked-screen gap** (not decided yet):
+
+1. **Do privileged work over SSH instead.** Use `sudo systemctl …` rather than polkit, which
+   depends on Part 3. This doesn't solve the locked screen.
+2. **Leave a second YubiKey plugged into arch-agouws**, for example a Nano. Enrol it for PIN only
+   (`--no-user-presence --pin-verification`), and type the PIN through RustDesk.
+   - Trade-off: anyone who steals the machine also has the key. The FIDO PIN locks after 8 wrong
+     tries.
+   - The archived installer already enrolled with `--no-user-presence`. Check what the current
+     `/etc/pam.d` files and `u2f_keys` actually require (`userpresence=` and the `+presence` flag).
+3. **Don't lock the screen while away**, or set up remote access so that unlocking isn't needed.
+   This is weak.
+4. **Keep the password, but only for lightdm and the screen lock.** This is partial: the current
+   password can't be typed by hand.
+
+**Before removing the password anywhere:**
+
+- Enrol a **backup YubiKey** in `u2f_keys`.
+- Have a recovery route: a live USB to edit `/etc/pam.d`, or a root password used only on the
+  console.
+- Change and test one PAM file at a time, with a root shell already open.
+- Albert runs every `/etc` step himself.
+
+**Check:** from the laptop, test each row of the table above (SSH sudo, RustDesk polkit, RustDesk
+on a locked screen) before removing the password from the next PAM file.
 
 ## Rules for agents working on this
 
