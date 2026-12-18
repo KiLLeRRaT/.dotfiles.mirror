@@ -14,6 +14,9 @@
 # battery-estimate.sh uses /run/battery-ec/time-to-empty-min (discharging) and
 # /run/battery-ec/time-to-full-min (charging) instead. The reader also
 # publishes /run/battery-ec/rate-ma.
+#
+# Not handled here: the brightness keys (set-brightness.sh) need brightnessctl,
+# installed with pacman. It goes through systemd-logind, so no udev rule is needed.
 
 set -e
 

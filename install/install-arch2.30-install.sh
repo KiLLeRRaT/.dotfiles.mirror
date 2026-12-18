@@ -31,7 +31,7 @@ echo "ROOT_PASSWORD=$(GET_VAR ROOT_PASSWORD)"
 echo "USERNAME=$(GET_VAR USERNAME)"
 echo "USER_PASSWORD=$(GET_VAR USER_PASSWORD)"
 echo "CONFIGURE_QEMU=$(GET_YN CONFIGURE_QEMU n "Install virt-manager, libvirt, QEMU and swtpm for running virtual machines?")"
-echo "CONFIGURE_LAPTOP=$(GET_YN CONFIGURE_LAPTOP $LAPTOP_DEFAULT "Laptop? Install TLP power saving and suspend-then-hibernate (after 6h) on lid close.")"
+echo "CONFIGURE_LAPTOP=$(GET_YN CONFIGURE_LAPTOP $LAPTOP_DEFAULT "Laptop? Install TLP power saving and suspend-then-hibernate (on low battery) on lid close.")"
 echo "CONFIGURE_XORG_TAPTOCLICK=$(GET_YN CONFIGURE_XORG_TAPTOCLICK $LAPTOP_DEFAULT "Enable touchpad tap-to-click and natural two-finger scrolling in Xorg? Mainly for laptops.")"
 echo "CONFIGURE_ARCHISO_BOOT=$(GET_YN CONFIGURE_ARCHISO_BOOT y "Add an Arch Linux ISO entry to GRUB, so you can boot the installer/rescue system without a USB key? (Downloads and verifies the latest ISO from an NZ mirror onto the EFI partition)")"
 # DEFAULT TO YES WHEN THE INSTALLER ITSELF IS RUNNING IN A VM

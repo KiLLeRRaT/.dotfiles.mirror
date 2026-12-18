@@ -915,10 +915,10 @@ exec --no-startup-id i3-msg 'workspace $ws8; exec brave --profile-directory=Defa
 exec --no-startup-id i3-msg "workspace $ws2; exec alacritty -e zsh -c 'tmux a || tmux'"
 # exec "alacritty -e tmux"
 
-# NEED A UDEV RULE TO ALLOW NON ROOT TO ADJUST BRIGHTNESS. SEE:
-# https://wiki.archlinux.org/title/Talk:Backlight#Udev_rules_for_permissions_of_brightness_doesn't_work
-bindsym XF86MonBrightnessUp exec --no-startup-id "~/.dotfiles/hosts/arch-delllatitude/set-brightness-percent.sh +5"
-bindsym XF86MonBrightnessDown exec --no-startup-id "~/.dotfiles/hosts/arch-delllatitude/set-brightness-percent.sh -5"
+# Needs brightnessctl (pacman). It sets brightness through systemd-logind, so no udev rule
+# or "video" group is needed.
+bindsym XF86MonBrightnessUp exec --no-startup-id "~/.dotfiles/hosts/arch-hpelitebook/set-brightness.sh +5"
+bindsym XF86MonBrightnessDown exec --no-startup-id "~/.dotfiles/hosts/arch-hpelitebook/set-brightness.sh -5"
 # </config>
 
 # <config hostname="arch-t570">
