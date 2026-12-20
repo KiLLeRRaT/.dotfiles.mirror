@@ -9,7 +9,16 @@ alias gcam='git commit -am'
 alias gd='git diff'
 alias gw='git diff --word-diff'
 preexec(){ _lc=$1; }
-alias gcm='git commit -m "${_lc#gcm }" #'
+_gcm() {
+	local m=${_lc#gcm}
+	m=${m# }
+	if [[ -z $m ]]; then
+		git commit
+	else
+		git commit -m "$m"
+	fi
+}
+alias gcm='_gcm #'
 alias gl='git logo'
 alias gdog='git dog'
 alias gadog='git adog'
