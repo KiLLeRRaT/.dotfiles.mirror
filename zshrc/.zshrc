@@ -504,12 +504,6 @@ fi
 
 # Zsh vi mode
 # FROM: https://github.com/jeffreytse/zsh-vi-mode
-# if [ ! -d "$HOME/.zsh-vi-mode" ]
-# then
-# 	echo "Cloning zsh-vi-mode"
-# 	git clone https://github.com/jeffreytse/zsh-vi-mode $HOME/.zsh-vi-mode
-# fi
-
 ZVM_VI_ESCAPE_BINDKEY="jk"
 ZVM_LINE_INIT_MODE=$ZVM_MODE_INSERT # ZVM_MODE_NORMAL, ZVM_MODE_INSERT, ZVM_MODE_LAST
 ZVM_SYSTEM_CLIPBOARD_ENABLED=true
@@ -518,6 +512,13 @@ ZVM_CLIPBOARD_USE_OSC52=true
 # source $HOME/.zsh-vi-mode/zsh-vi-mode.plugin.zsh
 if [ -f /usr/share/zsh/plugins/zsh-vi-mode/zsh-vi-mode.plugin.zsh ]; then
 	source /usr/share/zsh/plugins/zsh-vi-mode/zsh-vi-mode.plugin.zsh
+else
+	if [ ! -d "$HOME/.zsh-vi-mode" ]
+	then
+		echo "Cloning zsh-vi-mode"
+		git clone https://github.com/jeffreytse/zsh-vi-mode $HOME/.zsh-vi-mode
+	fi
+	source $HOME/.zsh-vi-mode/zsh-vi-mode.plugin.zsh
 fi
 
 # Offer to install missing package if command is not found
