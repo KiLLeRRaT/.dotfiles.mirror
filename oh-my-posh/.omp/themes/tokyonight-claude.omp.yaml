@@ -11,7 +11,6 @@ palette:
   gold: "#A57706"          # 5h usage bg
   pink: "#C61C6F"          # error/exit red-pink (exit bg, git ahead/behind)
   comment: "#545c7e"       # tokyonight comment grey (git working/staging bg) — renders truecolor now that the claude alias unsets TMUX
-  blue: "#007ACC"          # prompt arrow
   blue_bright: "#7aa2f7"   # tokyonight blue (5h usage bg)
   docker: "#2496ED"        # docker brand blue (container indicator bg)
   white: "#ffffff"         # generic light fg
@@ -129,12 +128,4 @@ blocks:
   #   background_templates:
   #   - "{{if eq \"Discharging\" .State.String}}p:orange{{end}}"
   #   - "{{if eq \"Full\" .State.String}}p:green{{end}}"
-- type: prompt
-  alignment: left
-  segments:
-  - template: "❯ "
-    foreground: p:blue
-    type: text
-    style: plain
-  newline: true
 version: 4
