@@ -116,7 +116,7 @@ pacstrap -K /mnt base linux linux-lts linux-firmware $UCODE_PKG \
 	flameshot xdotool \
 	fzf \
 	git \
-	gnome-keyring seahorse lxsession \
+	gnome-keyring seahorse \
 	grub-btrfs \
 	i3 \
 	imake \
@@ -147,6 +147,7 @@ pacstrap -K /mnt base linux linux-lts linux-firmware $UCODE_PKG \
 	pcmanfm \
 	picom \
 	polkit \
+	polkit-gnome `# polkit agent. Not lxsession (lxpolkit): its dialog can't take a second (TOTP) prompt` \
 	ranger ueberzug \
 	redshift \
 	remmina freerdp libvncserver \

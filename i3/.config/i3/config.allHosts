@@ -542,8 +542,11 @@ mode "resize" {
 }
 
 # Disabled Tue 4 Jun 2024 09:07, not using it I don't think.  Now using lxpolkit...
-# exec --no-startup-id /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
-exec --no-startup-id lxpolkit
+
+# Changed back to polkit-gnom on 23 Dec 2026 because lxpolkit did not work with a two prompt TOTP
+# flow
+exec --no-startup-id /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
+# exec --no-startup-id lxpolkit
 
 exec --no-startup-id nm-applet
 

@@ -22,7 +22,7 @@ sudo pacman -Sy --needed \
 	flameshot xdotool \
 	fzf \
 	git \
-	gnome-keyring seahorse lxsession-gtk3 \
+	gnome-keyring seahorse \
 	i3 \
 	inotify-tools \
 	iotop \
@@ -46,6 +46,7 @@ sudo pacman -Sy --needed \
 	pcmanfm \
 	picom \
 	polkit \
+	polkit-gnome `# polkit agent. Not lxsession (lxpolkit): its dialog can't take a second (TOTP) prompt` \
 	ranger ueberzug \
 	redshift \
 	remmina freerdp libvncserver \

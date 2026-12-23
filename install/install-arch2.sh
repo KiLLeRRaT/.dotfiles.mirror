@@ -159,7 +159,7 @@ arch-chroot /mnt pacman --noconfirm --needed -Syu \
 	flameshot xdotool \
 	fzf \
 	git \
-	gnome-keyring seahorse lxsession-gtk3 \
+	gnome-keyring seahorse \
 	grub-btrfs \
 	inotify-tools \
 	iotop \
@@ -186,6 +186,7 @@ arch-chroot /mnt pacman --noconfirm --needed -Syu \
 	pcmanfm \
 	picom \
 	polkit \
+	polkit-gnome `# polkit agent. Not lxsession (lxpolkit): its dialog can't take a second (TOTP) prompt` \
 	ranger ueberzug \
 	redshift \
 	remmina freerdp libvncserver \
