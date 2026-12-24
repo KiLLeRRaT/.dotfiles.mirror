@@ -1,0 +1,22 @@
+#
+# PAM configuration file for the i3lock-color screen locker. By default, it includes
+# the 'system-local-login' configuration file (see /etc/pam.d/system-local-login)
+# for Arch and Gentoo and 'login' for Debian. Note that upstream uses only 'login',
+# which doesn't work on Arch and Gentoo.
+#
+
+# auth include system-local-login # For Arch/Gentoo
+##auth include login # For Debian
+
+# auth        sufficient  pam_u2f.so authfile=/etc/u2f_mappings origin=pam://arch-agouws appid=pam://arch-agouws
+# auth        requisite    pam_oath.so usersfile=${HOME}/.config/oath/i3lock.oath window=30 digits=6
+# auth	required	pam_unix.so use_first_pass
+
+# This tries the password+totp first then falls through to the pin otherwise the key just rejects the pin each time as being wrong
+auth [success=1 default=ignore] pam_oath.so window=30 digits=6 usersfile=${HOME}/.config/oath/i3lock.oath
+auth [success=done default=die] pam_u2f.so authfile=/etc/u2f_mappings origin=pam://arch-agouws appid=pam://arch-agouws
+auth required pam_unix.so use_first_pass
+
+account     include     system-auth
+session     include     system-auth
+
